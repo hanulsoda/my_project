@@ -34,15 +34,30 @@
 
   // A student signed in from the academy site may not list children (the server answers 403
   // "student_session"). The reading page asks for the list only to find its own child, which
-  // /api/me carries for a student, so that one call is answered from there.
+  // /api/me carries for a student, so that one call is answered from there. While the role is
+  // unknown (<html data-role> unset), /api/me is asked first, so a student's console never shows
+  // the 403; the role it reports is remembered. A 403 "student_session" still falls back to it.
+  const docRole = () => (typeof document !== 'undefined' && document.documentElement ? document.documentElement.dataset.role : undefined);
+  const setRole = (role) => { if (role && typeof document !== 'undefined' && document.documentElement) document.documentElement.dataset.role = role; };
+  const asStudent = (me) => (me && me.role === 'student' && me.child ? [me.child] : []);
+
   async function getChildren(opts) {
+    const known = docRole();
+    if (known === 'student' || !known) {
+      let me = null;
+      try { me = await request('GET', '/api/me', undefined, opts); } catch { /* the list call below reports the error */ }
+      if (me && typeof me.role === 'string') {
+        setRole(me.role);
+        if (me.role === 'student') return asStudent(me);
+      }
+    }
     try {
       return await request('GET', '/api/children', undefined, opts);
     } catch (err) {
       if (err.status !== 403 || err.message !== 'student_session') throw err;
       const me = await request('GET', '/api/me', undefined, opts);
-      if (me && me.role === 'student' && typeof document !== 'undefined') document.documentElement.dataset.role = 'student';
-      return me && me.role === 'student' && me.child ? [me.child] : [];
+      if (me && me.role === 'student') setRole('student');
+      return asStudent(me);
     }
   }
 

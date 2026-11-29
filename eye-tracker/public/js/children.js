@@ -11,6 +11,7 @@
     shareStatus, maskToken, accountLabel, ROLE_LABEL, actionLabel, ACTION_LABEL, filterAudit, fmtKst,
     summaryTiles, lastMeasuredAt, fmtWeekStart, agoLabel, isStale, trendPlot, auditFilterSummary, trendSize, PHONE_MAX_W, screenSize,
   } = window.ReadingApp;
+  const { createSessionsStore, trackLastMeasured } = window.ReadingApp.sessionsStore;
   const $ = (id) => document.getElementById(id);
   const KIND_LABEL = { reference: '기준 지문', new: '새 지문' };
   const PAGE_SIZE = 20;
@@ -24,9 +25,11 @@
 
   let me = null;
   let children = [];
-  const sessionsCache = new Map(); // child id -> Promise<sessions>, for "최근 측정" and the tiles
-  const lastBy = new Map(); // child id -> newest startedAt (null = none), filled as the lists arrive
-  let lastFailed = false;
+  // child id -> Promise<sessions>, for "최근 측정" and the tiles: 6 requests at a time, kept (failures
+  // too) until that child is edited or the page loads again (sessions-store.js).
+  const sessionLists = createSessionsStore((childId) => api.get(`/api/children/${childId}/sessions`));
+  // The current load's newest startedAt per child (null = none) and whether any list failed.
+  let last = { by: new Map(), failed: false };
   const list = { query: '', group: null, missingOnly: false, staleOnly: false, page: 0 };
   // ?student=0123: opened from the academy's student page ("측정" button). Shows that student's
   // child, or the form to register them. A teacher may register only the student number its
@@ -96,14 +99,7 @@
   const stateTag = (state) => (state === 'reliable' ? tag('ok', '신뢰') : state === 'legacy' ? null : tag('warn', '참고용'));
   const btn = (cls, text, attrs = {}) => h('button', { type: 'button', class: `cd-btn ${cls}`.trim(), ...attrs }, text);
 
-  function getSessions(childId) {
-    if (!sessionsCache.has(childId)) {
-      const p = api.get(`/api/children/${childId}/sessions`);
-      p.catch(() => sessionsCache.delete(childId));
-      sessionsCache.set(childId, p);
-    }
-    return sessionsCache.get(childId);
-  }
+  const getSessions = (childId) => sessionLists.get(childId);
 
   // Copy button: clipboard if allowed, otherwise select the field so Ctrl+C works.
   function copyLink(url, input) {
@@ -117,20 +113,19 @@
   // ---- child list: summary tiles ----------------------------------------------------------
   // The list API has no measurement dates, so every child's session list is read once per load
   // (the same requests the "최근 측정" column needs) and the tiles are counted here.
+  // Each load gets its own result object, and only the current load writes to it or re-renders.
   function loadLastMeasured() {
-    lastBy.clear();
-    lastFailed = false;
     const token = loadToken;
-    return Promise.all(children.map((c) => getSessions(c.id).then((s) => {
-      if (token === loadToken) lastBy.set(c.id, lastMeasuredAt(s));
-    }, () => { lastFailed = true; }))).then(() => { if (token === loadToken && !$('view-list').hidden) renderList(); });
+    const isCurrent = () => token === loadToken;
+    last = trackLastMeasured(children.map((c) => c.id), getSessions, lastMeasuredAt, isCurrent);
+    return last.done.then(() => { if (isCurrent() && !$('view-list').hidden) renderList(); });
   }
 
   // short/capShort: the wording phones show (640px and narrower), so a 2x2 tile stays two lines.
   const twoWay = (long, short) => (short && short !== long
     ? [h('span', { class: 't-long' }, long), h('span', { class: 't-short' }, short)] : [long]);
   function tile({ label, short, value, caption, capShort, warn, link }) {
-    const n = value === null ? (lastFailed ? '—' : '…') : value;
+    const n = value === null ? (last.failed ? '—' : '…') : value;
     return h('div', { class: warn ? 't-tile is-warn' : 't-tile' },
       h('p', { class: 't-tile-label' }, warn ? icon('warn', 14) : null, ...twoWay(label, short)),
       h('p', { class: 't-tile-value' }, h('b', {}, n), h('span', {}, '명')),
@@ -139,7 +134,7 @@
   }
 
   function renderTiles() {
-    const t = summaryTiles(children, lastBy, Date.now());
+    const t = summaryTiles(children, last.by, Date.now());
     const groupsText = t.groups ? `그룹 ${t.groups}개${t.noGroup ? ` · 그룹 없음 ${t.noGroup}명` : ''}` : '그룹 없음';
     const needN = t.needConsent.length;
     const staleN = t.stale === null ? null : t.stale.length;
@@ -162,8 +157,8 @@
       }),
       tile({
         label: '오래 측정 안 한 아이', short: '오래 측정 안 함', value: staleN, warn: Boolean(staleN),
-        caption: lastFailed ? '측정 기록을 다 불러오지 못했어요' : '30일 넘게 측정이 없거나 아직 측정 전',
-        capShort: lastFailed ? '기록을 다 불러오지 못했어요' : '30일 넘게 측정 없음',
+        caption: last.failed ? '측정 기록을 다 불러오지 못했어요' : '30일 넘게 측정이 없거나 아직 측정 전',
+        capShort: last.failed ? '기록을 다 불러오지 못했어요' : '30일 넘게 측정 없음',
         link: staleN ? seeLink(staleN, list.staleOnly, () => { list.staleOnly = !list.staleOnly; list.page = 0; renderList(); }) : null,
       }));
     return t;
@@ -239,7 +234,7 @@
       await api.del(`/api/children/${child.id}`);
       toast(`${child.code}을(를) 삭제했어요`);
       if (location.hash.startsWith('#child/')) location.hash = '';
-      await load();
+      await load({ invalidate: child.id });
     } catch (err) { fail(err); }
   }
 
@@ -309,9 +304,13 @@
     show('list');
   }
 
+  // load(): reads the child list again and keeps the session lists already fetched (an added
+  // child is fetched on its own). { invalidate: id }: that one child's sessions are read again.
+  // { refresh: true }: every list again, failed ones included (only the page load does this).
   let loadToken = 0;
-  async function load() {
-    sessionsCache.clear();
+  async function load({ refresh = false, invalidate = null } = {}) {
+    if (refresh) sessionLists.clear();
+    if (invalidate !== null) sessionLists.invalidate(invalidate);
     loadToken += 1;
     try { children = await api.get('/api/children'); } catch (err) { return fail(err); }
     loadLastMeasured();
@@ -339,7 +338,7 @@
     try {
       await api.patch(`/api/children/${child.id}`, body);
       if (okText) toast(okText);
-      await load();
+      await load({ invalidate: child.id });
       return true;
     } catch (err) { fail(err); return false; }
   }
@@ -1075,6 +1074,6 @@
     for (const a of document.querySelectorAll('.dh-ph-tabs .tab[data-view="teachers"], .dh-ph-tabs .tab[data-view="audit"]')) a.hidden = me.role !== 'admin';
     // Invites are a legacy password flow (ALLOW_PASSWORD_LOGIN=1 only).
     $('admin-card').hidden = !(me.role === 'admin' && me.passwordLogin);
-    await load();
+    await load({ refresh: true });
   })();
 })();

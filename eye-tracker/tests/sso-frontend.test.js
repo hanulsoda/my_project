@@ -57,3 +57,38 @@ test('reading files owned by the other agent are untouched by SSO', () => {
   // read.js still lists children and finds its own; the student path is served by api.js.
   assert.match(read('js/read.js'), /api\.get\('\/api\/children'\)/);
 });
+
+test('api.js: with the role unknown, /api/me is asked first, so a student never gets the 403 (QA C8)', async () => {
+  delete require.cache[require.resolve('../public/js/api.js')];
+  const { api } = require('../public/js/api.js');
+  const child = { id: 7, code: 'S1' };
+  const seen = [];
+  const prevDoc = global.document;
+  global.document = { documentElement: { dataset: {} } };
+  try {
+    await withFetch((p) => { seen.push(p); return p === '/api/me' ? { status: 200, body: { role: 'student', child } } : { status: 403, body: { error: 'student_session' } }; }, async () => {
+      assert.deepEqual(await api.get('/api/children'), [child]);
+    });
+    assert.deepEqual(seen, ['/api/me'], 'no /api/children request for a student');
+    assert.equal(global.document.documentElement.dataset.role, 'student');
+
+    // staff: /api/me once, then the list; after that the role is known and only the list is asked
+    seen.length = 0;
+    global.document = { documentElement: { dataset: {} } };
+    await withFetch((p) => { seen.push(p); return p === '/api/me' ? { status: 200, body: { role: 'teacher' } } : { status: 200, body: [{ id: 1 }] }; }, async () => {
+      assert.deepEqual(await api.get('/api/children'), [{ id: 1 }]);
+      assert.deepEqual(await api.get('/api/children'), [{ id: 1 }]);
+    });
+    assert.deepEqual(seen, ['/api/me', '/api/children', '/api/children']);
+
+    // a stale staff role on a student session: the old 403 fallback still answers from /api/me
+    seen.length = 0;
+    global.document = { documentElement: { dataset: { role: 'teacher' } } };
+    await withFetch((p) => { seen.push(p); return p === '/api/children' ? { status: 403, body: { error: 'student_session' } } : { status: 200, body: { role: 'student', child } }; }, async () => {
+      assert.deepEqual(await api.get('/api/children'), [child]);
+    });
+    assert.deepEqual(seen, ['/api/children', '/api/me']);
+  } finally {
+    global.document = prevDoc;
+  }
+});
