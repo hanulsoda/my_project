@@ -18,7 +18,7 @@ IMG="$(oci compute image list --compartment-id "$COMP" --operating-system 'Canon
 echo "compartment=$COMP"; echo "AD=$AD"; echo "image=$IMG"; echo "subnet=$SUBNET"
 for v in COMP AD SUBNET IMG; do eval "[ -n \"\${$v:-}\" ]" || { echo "ERROR: $v is empty"; exit 1; }; done
 NEW="$(oci compute instance launch --compartment-id "$COMP" --availability-domain "$AD" \
-  --display-name dahim-reading-a1 --shape VM.Standard.A1.Flex --shape-config '{"ocpus":1,"memoryInGBs":6}' \
+  --display-name "${NAME:-dahim-reading-a1}" --shape VM.Standard.A1.Flex --shape-config '{"ocpus":1,"memoryInGBs":6}' \
   --image-id "$IMG" --subnet-id "$SUBNET" --assign-public-ip true --boot-volume-size-in-gbs 50 \
   --ssh-authorized-keys-file "$HOME/new_key.pub" --user-data-file "$HOME/cloud-init.yaml" \
   --wait-for-state RUNNING --query 'data.id' --raw-output)"
