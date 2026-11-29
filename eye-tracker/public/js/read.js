@@ -30,6 +30,9 @@
   let geometry = null; // watchGeometry() from planning to the end of the measurement
   let shownAt = 0; // when the current screen/page was shown (performance.now)
 
+  // A phone (also turned sideways) or a viewport under 600px cannot measure (screen-size.js).
+  const phoneRefused = () => window.ReadingApp.screenSize.phoneRefusal({ viewportW: window.innerWidth, screenW: window.screen.width, screenH: window.screen.height });
+
   function show(id) {
     for (const s of SCREENS) $(s).hidden = s !== id;
     $('passage-wrap').hidden = true;
@@ -187,6 +190,7 @@
 
   async function onStart() {
     setupError('');
+    if (phoneRefused()) return show('s-small');
     passage = passages.find((p) => p.id === $('passage-select').value);
     if (!passage) return setupError('지문을 선택해 주세요.');
     fillMode = document.querySelector('input[name="size"]:checked').value === 'fill';
@@ -300,6 +304,8 @@
   async function init() {
     const id = new URLSearchParams(location.search).get('child');
     if (!/^\d{1,15}$/.test(id || '')) return showError('아이를 찾을 수 없습니다', '아이 목록에서 측정 시작을 눌러 주세요.');
+    // Say it right away on a phone, before the setup screen and its Start button.
+    if (phoneRefused()) return show('s-small');
     try {
       const list = await api.get('/api/children');
       child = list.find((c) => String(c.id) === id);

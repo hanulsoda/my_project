@@ -169,3 +169,15 @@ test('reading screen on a phone: "화면이 작아 측정할 수 없어요" inst
   assert.match(js, /screenSize\.phoneRefusal\(\{ viewportW: window\.innerWidth, screenW: window\.screen\.width, screenH: window\.screen\.height \}\)\) return show\('s-small'\)/);
   assert.match(js, /minViewportW: FILL\.MIN_VIEWPORT_W/, 'the fill-mode geometry guard is unchanged');
 });
+
+test('reading screen: a phone sees s-small on load and again at the top of 시작 (QA C6)', () => {
+  const js = read('js/read.js');
+  const init = js.slice(js.indexOf('async function init()'));
+  const refuse = init.indexOf("if (phoneRefused()) return show('s-small');");
+  assert.ok(refuse > 0, 'init checks the phone rule');
+  assert.ok(refuse < init.indexOf("api.get('/api/children')"), 'before any request, so the Start button is never shown');
+  const start = js.slice(js.indexOf('async function onStart()'), js.indexOf('// ---- calibration'));
+  const first = start.indexOf("if (phoneRefused()) return show('s-small');");
+  assert.ok(first > 0 && first < start.indexOf('planText('), 'onStart refuses before planning');
+  assert.match(js, /const phoneRefused = \(\) => window\.ReadingApp\.screenSize\.phoneRefusal\(\{ viewportW: window\.innerWidth, screenW: window\.screen\.width, screenH: window\.screen\.height \}\);/);
+});
