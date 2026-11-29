@@ -7,7 +7,7 @@
 | 항목 | 내용 | 확인 |
 |---|---|---|
 | 읽기 프로그램 주소 | https://reading.dahim.kr (Caddy가 인증서를 자동 발급·갱신) | 브라우저로 열림 확인 |
-| 읽기 프로그램 서버 | Oracle Cloud 도쿄, 서버 이름 **`dahim-reading-b1`** (Ubuntu 24.04 ARM, CPU 1개·메모리 6GB). 코드는 `/opt/reading`(특정 커밋으로 고정), 앱 폴더 `/opt/reading/eye-tracker`. 이전 서버 `dahim-reading-a1`은 대체되었고, 확인이 끝나면 지울 예정(아직 켜져 있을 수 있음) | 접속·실행 확인(2026-11-29) |
+| 읽기 프로그램 서버 | Oracle Cloud 도쿄, 서버 이름 **`dahim-reading-c1`** (Ubuntu 24.04 ARM, CPU 1개·메모리 6GB). 코드는 `/opt/reading`(특정 커밋으로 고정), 앱 폴더 `/opt/reading/eye-tracker`. 이전 서버 `dahim-reading-a1`·`dahim-reading-b1`은 2026-11-29에 지웠음 | 접속·실행 확인(2026-11-29) |
 | 구성 | Docker Compose: `app`(Node, SQLite) + `caddy`(80/443). DB는 Docker 볼륨 `app-data` | `docker compose ps`로 healthy 확인 |
 | 학원 사이트 | `dahim.kr` (Hostinger). 읽기 프로그램은 여기서 로그인한 정보로 자동 입장(SSO) | 원장 계정으로 들어가지는 것 확인 |
 | 기존 학원 서버 | Oracle 도쿄 `dahim-tokyo-a1`. `app.dahim.kr` 등. 읽기 프로그램과 **별개**이며 건드리지 않음 | 접속은 하지 않음 |
@@ -24,28 +24,30 @@
 
 ## 3. 서버 접속
 - 접속 계정은 `ubuntu`, 키로만 접속합니다(비밀번호 없음). 관리자 명령은 `sudo`가 되고 비밀번호가 필요 없습니다.
-- 키는 **컴퓨터마다 따로** 있습니다. 어느 컴퓨터에 어떤 키가 있는지가 가장 헷갈린 부분이었습니다.
-  - 현재 읽기 서버 `dahim-reading-b1`에는 컴퓨터 `dahim_ai`의 키 **`dahim_oci_tokyo`**가 등록되어 있습니다(`C:\Users\mouse\.ssh\`). 이 컴퓨터에서 접속합니다.
-  - 이전 서버 `dahim-reading-a1`에는 다른 컴퓨터의 `dahim_new` 키만 등록되어 있었습니다(이 컴퓨터에는 없음). 이 서버는 곧 지울 예정입니다.
+- 현재 읽기 서버 `dahim-reading-c1`에는 **두 컴퓨터의 공개키가 모두** 등록되어 있습니다.
+  - 컴퓨터 `DESKTOP-8QKSH5N`: 키 `dahim_new` (`C:\Users\mouse\.ssh\`)
+  - 컴퓨터 `dahim_ai`: 키 `dahim_oci_tokyo` (`C:\Users\mouse\.ssh\`, 기존 학원 서버 `dahim-tokyo-a1`용이기도 함)
+  - 어느 컴퓨터인지 헷갈리면 PowerShell에서 `hostname`을 쳐 보세요. 키는 컴퓨터마다 따로 있고, 다른 컴퓨터에서는 `Identity file ... not accessible` 오류가 납니다.
 - 접속 명령(키가 있는 컴퓨터의 **일반** PowerShell, 관리자 창이 아님):
-  `ssh -i "$HOME\.ssh\dahim_oci_tokyo" ubuntu@<읽기 서버 IP>`
+  `ssh -i "$HOME\.ssh\dahim_new" ubuntu@<읽기 서버 IP>` (`dahim_ai`에서는 키 이름만 `dahim_oci_tokyo`로)
 - 다른 컴퓨터를 추가하려면, 접속되는 컴퓨터에서 그 컴퓨터의 공개키(`.pub`)를 서버의 `~/.ssh/authorized_keys`에 한 줄 추가합니다.
 - **Oracle Run Command는 쓸 수 없습니다.** 서버 안에서 `ocarun` 계정으로 돌고 비밀번호 없는 sudo가 없어서, 키 등록이나 배포를 시킬 수 없습니다. (이를 위해 만든 동적 그룹 `dahim-vm-dg`와 정책 `dahim-vm-runcommand`는 쓸모가 없으므로 Oracle 콘솔에서 지워도 됩니다.)
 - 이 작업을 한 AI 세션에서는 어떤 서버에도 SSH로 접속할 수 없습니다(바깥으로 HTTPS만 나감). 서버 명령은 사람이 PowerShell에서 실행합니다.
 
 ## 4. 새 코드 반영 (배포)
-이 서버는 코드를 **고정된 커밋 번호**로 받았기 때문에 `git pull`이 아니라 "새 커밋을 받아 그 번호로 바꾸는" 명령을 씁니다. `<커밋>`은 배포할 40자리 커밋 번호입니다(작업자가 알려 줍니다).
+이 서버는 코드를 **고정된 커밋 번호**로 받았기 때문에 `git pull`을 쓰지 않습니다. 배포 스크립트가 그 커밋으로 바꾸고 지문 파일(있으면)을 적용한 뒤 다시 빌드합니다. `<커밋>`은 배포할 40자리 커밋 번호입니다(작업자가 알려 줍니다).
 ```powershell
-ssh -i "$HOME\.ssh\dahim_oci_tokyo" ubuntu@<읽기 서버 IP> "cd /opt/reading && sudo git fetch -q origin && sudo git checkout -q <커밋> && cd eye-tracker && sudo docker compose up -d --build app && sudo docker compose ps"
+ssh -i "$HOME\.ssh\dahim_new" ubuntu@<읽기 서버 IP> "sudo bash /opt/reading/eye-tracker/deploy/new-server/deploy.sh <커밋>"
 ```
-끝에 `app`이 `healthy`이면 됩니다. 몇 분 걸리고 그동안 잠깐 끊길 수 있습니다. DB(볼륨)는 그대로 유지됩니다.
+끝에 `app`이 `healthy`이고 로그에 `passages: ... pool passages`가 보이면 됩니다. 몇 분 걸리고 그동안 잠깐 끊길 수 있습니다. DB(볼륨)는 그대로 유지됩니다.
+- 지문 풀 파일을 새로 올릴 때는 먼저 `scp -i "$HOME\.ssh\dahim_new" "<파일>" ubuntu@<읽기 서버 IP>:/home/ubuntu/` 로 보낸 뒤 위 명령을 실행합니다(스크립트가 `/home/ubuntu/passages.local.json`을 발견하면 적용하고 지웁니다).
 
 ## 5. 비밀값 교체 (SSO_SECRET)
 비밀값이 채팅 등에 노출됐거나 정기 교체할 때. 서버 안의 스크립트가 처리해서 PowerShell 따옴표 문제가 없습니다.
-1. 서버에서 새 값 만들기: `ssh -i "$HOME\.ssh\dahim_oci_tokyo" ubuntu@<읽기 서버 IP> "sudo bash /opt/reading/eye-tracker/deploy/new-server/rotate-sso-secret.sh"` → `ROTATED`
+1. 서버에서 새 값 만들기: `ssh -i "$HOME\.ssh\dahim_new" ubuntu@<읽기 서버 IP> "sudo bash /opt/reading/eye-tracker/deploy/new-server/rotate-sso-secret.sh"` → `ROTATED`
 2. 학원 사이트로 옮기기(값은 화면에 나오지 않음):
 ```powershell
-$sec = ssh -i "$HOME\.ssh\dahim_oci_tokyo" ubuntu@<읽기 서버 IP> "sudo bash /opt/reading/eye-tracker/deploy/new-server/print-sso-secret.sh"
+$sec = ssh -i "$HOME\.ssh\dahim_new" ubuntu@<읽기 서버 IP> "sudo bash /opt/reading/eye-tracker/deploy/new-server/print-sso-secret.sh"
 "비밀값 길이: $($sec.Length)"   # 64가 나와야 함
 $cmd = "(umask 077; printf '\074?php return \047%s\047;\n' $sec > ~/domains/dahim.kr/reading_secret.php); wc -c ~/domains/dahim.kr/reading_secret.php"
 ssh -p 65002 <Hostinger 사용자>@<Hostinger IP> $cmd   # 81 바이트
@@ -68,8 +70,8 @@ ssh -p 65002 <Hostinger 사용자>@<Hostinger IP> $cmd   # 81 바이트
 
 ## 9. 지문
 - 저장소에는 샘플 지문(초·중·고 각 3개)만 있습니다. 학원 지문 풀(`ebs_passages_simplified`) 연결 방법은 `docs/passages.md`를 보세요(서버에서 `data/passages.local.json`을 만들고 `.env`의 `PASSAGES_FILE`로 고릅니다. 실제 지문은 저장소에 올리지 않습니다).
-- 학원 DB의 지문 테이블: 내신 `neasin_passages`(고등부용, 수준이 높음), EBS 쉬운 변문 `ebs_passages_simplified`(수준 LV1~LV4: 초1~3, 초4~6, 중1~2, 중3~고1). **연결은 아직 안 했습니다.**
-- 내보내기 페이지 `question_bank_neasin/api/reading_passages_export.php`(원장 전용, 읽기 전용)를 올려 두었습니다. `?mode=tables`로 테이블·값 목록을, `?mode=export&table=...`로 지문 파일을 받습니다. `mode=tables` 결과를 아직 받지 못했습니다.
+- 학원 DB의 지문 테이블: 내신 `neasin_passages`(고등부용, 수준이 높음), EBS 쉬운 변문 `ebs_passages_simplified`(수준 LV1~LV4: 초1~3, 초4~6, 중1~2, 중3~고1). 내신 지문은 연결하지 않았습니다(고등부 보충용 후보).
+- 내보내기 페이지 `question_bank_neasin/api/reading_passages_export.php`(원장 전용, 읽기 전용)를 올려 두었습니다. `?mode=tables`로 테이블·값 목록을, `?mode=export&table=...`로 지문 파일을 받습니다. 
 
 ## 10. 화면과 기기
 - 선생님/원장 화면은 학원 사이트 공통 헤더 모양을 따르고(`site-header.js`), 휴대폰(≤640px)에서는 카드 모양입니다.
@@ -79,8 +81,8 @@ ssh -p 65002 <Hostinger 사용자>@<Hostinger IP> $cmd   # 81 바이트
 
 ## 11. 알려진 한계와 해야 할 일
 1. 학원 메뉴에 "읽기 시선 기록" 링크 달기(미완료).
-2. EBS 지문 풀 연결(미완료).
-3. 실제 아이로 정확도 확인(미완료).
+2. (완료) EBS 지문 풀 연결. 남은 것: 글이 긴 지문의 길이 범위를 실제 태블릿에서 검증, 고등부 지문 보충(내신).
+3. 실제 태블릿·아이로 정확도 확인(미완료). 새로 들어간 '자리 잡기'·'보정 확인'(5점)의 기준값은 추정치라서 실제 기기 결과로 조정해야 합니다. 오차와 합격 여부가 측정 기록에 저장됩니다.
 4. 서버 밖 백업 정하기(미완료).
 5. 이 앱은 아이 목록에서 "마지막 측정일"을 따로 주지 않아, 요약 칸을 계산할 때 아이마다 요청이 한 번씩 나갑니다(수백 명이 되면 서버 개선 필요).
 6. 학생이 본인 아이에게 측정 기록을 원하는 만큼 올릴 수 있는 약점, 다른 사람의 브라우저를 자기 계정으로 로그인시킬 수 있는 약한 형태의 약점이 남아 있습니다(영향 작음).
