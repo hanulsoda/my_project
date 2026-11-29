@@ -1,0 +1,84 @@
+# 읽기 시선 기록 운영 안내 (reading.dahim.kr)
+
+> 이 문서는 2026-11-28~29 작업 결과를 한곳에 모은 "확정 기록"입니다. 확인한 것과 확인하지 못한 것을 구분해서 적었습니다.
+> 비밀번호, 비밀키, SSO 비밀값은 이 문서에 쓰지 않습니다.
+
+## 1. 지금 구성 한눈에
+| 항목 | 내용 | 확인 |
+|---|---|---|
+| 읽기 프로그램 주소 | https://reading.dahim.kr (Caddy가 인증서를 자동 발급·갱신) | 브라우저로 열림 확인 |
+| 읽기 프로그램 서버 | Oracle Cloud 도쿄, 서버 이름 `dahim-reading-a1` (Ubuntu 24.04 ARM, CPU 1개·메모리 6GB). 코드는 `/opt/reading`, 앱 폴더 `/opt/reading/eye-tracker` | 접속·실행 확인 |
+| 구성 | Docker Compose: `app`(Node, SQLite) + `caddy`(80/443). DB는 Docker 볼륨 `app-data` | `docker compose ps`로 healthy 확인 |
+| 학원 사이트 | `dahim.kr` (Hostinger). 읽기 프로그램은 여기서 로그인한 정보로 자동 입장(SSO) | 원장 계정으로 들어가지는 것 확인 |
+| 기존 학원 서버 | Oracle 도쿄 `dahim-tokyo-a1`. `app.dahim.kr` 등. 읽기 프로그램과 **별개**이며 건드리지 않음 | 접속은 하지 않음 |
+| 코드 저장소 | GitHub `hanulsoda/my_project`, 브랜치 `ccr-d047b660-c42kqg`, 앱은 `eye-tracker/` | 테스트 677개 통과 |
+
+## 2. 로그인 방식 (SSO)
+- 별도 선생님/학생 로그인은 없습니다. 학원 사이트 메뉴의 링크가 `https://dahim.kr/reading_go.php`로 가고, 이 페이지가 로그인 세션을 확인해 5분짜리 한 번용 입장 토큰을 만들어 `https://reading.dahim.kr/sso`로 보냅니다.
+- 역할: 원장 = 모든 아이, 강사 = 본인이 맡은 아이만, 학생 = 본인 측정만(점수는 안 보임).
+- 두 서버가 같은 **SSO 비밀값**을 가져야 합니다.
+  - 읽기 서버: `/opt/reading/eye-tracker/.env`의 `SSO_SECRET` (root만 읽음, 권한 600).
+  - 학원 사이트: `~/domains/dahim.kr/reading_secret.php` (웹 폴더 `public_html`의 바로 위 폴더, 권한 600). 내용은 `<?php return '비밀값';` 한 줄.
+- 학원 사이트에 올린 파일: `public_html/reading_go.php`, `public_html/reading_sso_lib.php`, `public_html/question_bank_neasin/api/reading_passages_export.php`.
+- **메뉴 링크는 아직 달지 않았습니다.** 학원 사이트 메뉴 파일(`admin_header.php` 등)에 `/reading_go.php` 링크를 넣어야 합니다.
+
+## 3. 서버 접속
+- 접속 계정은 `ubuntu`, 키로만 접속합니다(비밀번호 없음). 관리자 명령은 `sudo`가 되고 비밀번호가 필요 없습니다.
+- 키는 **컴퓨터마다 따로** 있습니다. 어느 컴퓨터에 어떤 키가 있는지가 가장 헷갈린 부분이었습니다.
+  - 새 읽기 서버 `dahim-reading-a1`에 등록된 키는 `dahim_new` 하나뿐이고, 이 키 파일은 처음 서버를 만들던 컴퓨터의 `C:\Users\mouse\.ssh\`에 있습니다.
+  - 컴퓨터 `dahim_ai`의 `C:\Users\mouse\.ssh\`에는 `dahim_oci_tokyo`(기존 학원 서버용)가 있고 `dahim_new`는 없습니다.
+- 접속 명령(키가 있는 컴퓨터의 **일반** PowerShell, 관리자 창이 아님):
+  `ssh -i "$HOME\.ssh\dahim_new" ubuntu@<읽기 서버 IP>`
+- 다른 컴퓨터를 추가하려면, 접속되는 컴퓨터에서 그 컴퓨터의 공개키(`.pub`)를 서버의 `~/.ssh/authorized_keys`에 한 줄 추가합니다.
+- **Oracle Run Command는 쓸 수 없습니다.** 서버 안에서 `ocarun` 계정으로 돌고 비밀번호 없는 sudo가 없어서, 키 등록이나 배포를 시킬 수 없습니다. (이를 위해 만든 동적 그룹 `dahim-vm-dg`와 정책 `dahim-vm-runcommand`는 쓸모가 없으므로 Oracle 콘솔에서 지워도 됩니다.)
+- 이 작업을 한 AI 세션에서는 어떤 서버에도 SSH로 접속할 수 없습니다(바깥으로 HTTPS만 나감). 서버 명령은 사람이 PowerShell에서 실행합니다.
+
+## 4. 새 코드 반영 (배포)
+키가 있는 컴퓨터의 일반 PowerShell에서 한 줄입니다.
+```powershell
+ssh -i "$HOME\.ssh\dahim_new" ubuntu@<읽기 서버 IP> "cd /opt/reading && sudo git pull -q && cd eye-tracker && sudo docker compose up -d --build app && sudo docker compose ps"
+```
+끝에 `app`이 `healthy`이면 됩니다. 몇 분 걸리고 그동안 잠깐 끊길 수 있습니다. DB(볼륨)는 그대로 유지됩니다.
+
+## 5. 비밀값 교체 (SSO_SECRET)
+비밀값이 채팅 등에 노출됐거나 정기 교체할 때. 서버 안의 스크립트가 처리해서 PowerShell 따옴표 문제가 없습니다.
+1. 서버에서 새 값 만들기: `ssh -i "$HOME\.ssh\dahim_new" ubuntu@<읽기 서버 IP> "cd /opt/reading && sudo git pull -q && sudo bash eye-tracker/deploy/new-server/rotate-sso-secret.sh"` → `ROTATED`
+2. 학원 사이트로 옮기기(값은 화면에 나오지 않음):
+```powershell
+$sec = ssh -i "$HOME\.ssh\dahim_new" ubuntu@<읽기 서버 IP> "cd /opt/reading && sudo git pull -q && sudo bash eye-tracker/deploy/new-server/print-sso-secret.sh"
+"비밀값 길이: $($sec.Length)"   # 64가 나와야 함
+$cmd = "(umask 077; printf '\074?php return \047%s\047;\n' $sec > ~/domains/dahim.kr/reading_secret.php); wc -c ~/domains/dahim.kr/reading_secret.php"
+ssh -p 65002 <Hostinger 사용자>@<Hostinger IP> $cmd   # 81 바이트
+```
+- 주의: PowerShell은 명령 안의 큰따옴표를 지웁니다. 위 명령은 큰따옴표 없이 쓰도록 만든 것이니 **그대로** 쓰세요. 두 번째 줄을 빼먹으면 `$sec`가 비어 빈 비밀값 파일이 만들어집니다.
+
+## 6. 백업
+- 매일 04:10에 SQLite 백업(`/etc/cron.d/reading-backup` → `/usr/local/bin/backup-reading-db.sh`), 최근 14개를 `/opt/reading-backups`(root만)에 보관. 시험 백업 성공 확인.
+- **같은 디스크**에 있어서 서버가 사라지면 같이 사라집니다. 아이 데이터가 쌓이기 시작하면 서버 밖 보관(예: Oracle 객체 저장소나 다른 컴퓨터로 복사)을 정해야 합니다. 아직 안 했습니다.
+- 복구: 백업 파일을 `docker cp`로 컨테이너의 `/app/data/db/app.db`에 넣고 앱을 재시작합니다(앱을 멈춘 뒤에).
+
+## 7. 새 서버를 다시 만들어야 할 때
+`eye-tracker/deploy/new-server/`의 `create-instance.sh`와 `cloud-init.yaml`을 씁니다. Oracle Cloud Shell에서 `INST`(기존 서버 식별자)와 `PUBKEY`(접속할 컴퓨터의 공개키 한 줄)를 넣고 실행하면 서버가 만들어지고, 처음 켜질 때 Docker 설치·코드 받기·비밀값 생성이 자동으로 됩니다. DNS(`reading` A 레코드)가 새 서버 IP로 바뀌면 그때 프로그램을 시작하고 인증서를 받습니다. 새로 만들면 SSO 비밀값도 새로 생기므로 5번의 2단계를 다시 해야 합니다.
+
+## 8. DNS
+- Cloudflare의 `dahim.kr` 영역에서 `reading` A 레코드가 읽기 서버 IP를 가리키고, **프록시는 끈 상태(DNS only)**입니다. 프록시를 켜려면 Cloudflare SSL 모드를 Full(strict)로 해야 합니다.
+
+## 9. 지문
+- 지금은 샘플 지문(초·중·고 각 3개)이 들어 있습니다.
+- 학원 DB의 지문 테이블: 내신 `neasin_passages`(고등부용, 수준이 높음), EBS 쉬운 변문 `ebs_passages_simplified`(수준 LV1~LV4: 초1~3, 초4~6, 중1~2, 중3~고1). **연결은 아직 안 했습니다.**
+- 내보내기 페이지 `question_bank_neasin/api/reading_passages_export.php`(원장 전용, 읽기 전용)를 올려 두었습니다. `?mode=tables`로 테이블·값 목록을, `?mode=export&table=...`로 지문 파일을 받습니다. `mode=tables` 결과를 아직 받지 못했습니다.
+
+## 10. 화면과 기기
+- 선생님/원장 화면은 학원 사이트 공통 헤더 모양을 따르고(`site-header.js`), 휴대폰(≤640px)에서는 카드 모양입니다.
+- 아이 측정은 태블릿/노트북(화면 너비 600px 이상)에서만 합니다. 휴대폰은 시선이 맞지 않아 "화면이 작아 측정할 수 없어요"로 안내합니다.
+- **실제 카메라·아이로는 아직 재 보지 않았습니다.** 모든 확인은 가짜 카메라였습니다. 독서대에 기울여 세운 태블릿의 정확도는 센터에서 "정확도 점검"으로 직접 재야 합니다(권장: 눈 높이 가깝게, 책상면 60~75도, 거리 40~50cm, 앞에서 조명, 보정 뒤 자세 유지). 기준은 오차 3%(쓸 수 있음)·5%(조심)·초과(어려움)로 참고용입니다.
+
+## 11. 알려진 한계와 해야 할 일
+1. 학원 메뉴에 "읽기 시선 기록" 링크 달기(미완료).
+2. EBS 지문 풀 연결(미완료).
+3. 실제 아이로 정확도 확인(미완료).
+4. 서버 밖 백업 정하기(미완료).
+5. 이 앱은 아이 목록에서 "마지막 측정일"을 따로 주지 않아, 요약 칸을 계산할 때 아이마다 요청이 한 번씩 나갑니다(수백 명이 되면 서버 개선 필요).
+6. 학생이 본인 아이에게 측정 기록을 원하는 만큼 올릴 수 있는 약점, 다른 사람의 브라우저를 자기 계정으로 로그인시킬 수 있는 약한 형태의 약점이 남아 있습니다(영향 작음).
+7. 요약 칸의 기준(이번 주는 월요일부터, 30일 넘게 측정 안 함)은 가정한 값입니다.
+8. GitHub 저장소 `my_project`는 공개 저장소입니다. 이 문서에는 서버 주소와 식별자를 넣지 않았습니다.
