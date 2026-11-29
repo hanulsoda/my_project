@@ -7,7 +7,7 @@
 | 항목 | 내용 | 확인 |
 |---|---|---|
 | 읽기 프로그램 주소 | https://reading.dahim.kr (Caddy가 인증서를 자동 발급·갱신) | 브라우저로 열림 확인 |
-| 읽기 프로그램 서버 | Oracle Cloud 도쿄, 서버 이름 `dahim-reading-a1` (Ubuntu 24.04 ARM, CPU 1개·메모리 6GB). 코드는 `/opt/reading`, 앱 폴더 `/opt/reading/eye-tracker` | 접속·실행 확인 |
+| 읽기 프로그램 서버 | Oracle Cloud 도쿄, 서버 이름 **`dahim-reading-b1`** (Ubuntu 24.04 ARM, CPU 1개·메모리 6GB). 코드는 `/opt/reading`(특정 커밋으로 고정), 앱 폴더 `/opt/reading/eye-tracker`. 이전 서버 `dahim-reading-a1`은 대체되었고, 확인이 끝나면 지울 예정(아직 켜져 있을 수 있음) | 접속·실행 확인(2026-11-29) |
 | 구성 | Docker Compose: `app`(Node, SQLite) + `caddy`(80/443). DB는 Docker 볼륨 `app-data` | `docker compose ps`로 healthy 확인 |
 | 학원 사이트 | `dahim.kr` (Hostinger). 읽기 프로그램은 여기서 로그인한 정보로 자동 입장(SSO) | 원장 계정으로 들어가지는 것 확인 |
 | 기존 학원 서버 | Oracle 도쿄 `dahim-tokyo-a1`. `app.dahim.kr` 등. 읽기 프로그램과 **별개**이며 건드리지 않음 | 접속은 하지 않음 |
@@ -25,27 +25,27 @@
 ## 3. 서버 접속
 - 접속 계정은 `ubuntu`, 키로만 접속합니다(비밀번호 없음). 관리자 명령은 `sudo`가 되고 비밀번호가 필요 없습니다.
 - 키는 **컴퓨터마다 따로** 있습니다. 어느 컴퓨터에 어떤 키가 있는지가 가장 헷갈린 부분이었습니다.
-  - 새 읽기 서버 `dahim-reading-a1`에 등록된 키는 `dahim_new` 하나뿐이고, 이 키 파일은 처음 서버를 만들던 컴퓨터의 `C:\Users\mouse\.ssh\`에 있습니다.
-  - 컴퓨터 `dahim_ai`의 `C:\Users\mouse\.ssh\`에는 `dahim_oci_tokyo`(기존 학원 서버용)가 있고 `dahim_new`는 없습니다.
+  - 현재 읽기 서버 `dahim-reading-b1`에는 컴퓨터 `dahim_ai`의 키 **`dahim_oci_tokyo`**가 등록되어 있습니다(`C:\Users\mouse\.ssh\`). 이 컴퓨터에서 접속합니다.
+  - 이전 서버 `dahim-reading-a1`에는 다른 컴퓨터의 `dahim_new` 키만 등록되어 있었습니다(이 컴퓨터에는 없음). 이 서버는 곧 지울 예정입니다.
 - 접속 명령(키가 있는 컴퓨터의 **일반** PowerShell, 관리자 창이 아님):
-  `ssh -i "$HOME\.ssh\dahim_new" ubuntu@<읽기 서버 IP>`
+  `ssh -i "$HOME\.ssh\dahim_oci_tokyo" ubuntu@<읽기 서버 IP>`
 - 다른 컴퓨터를 추가하려면, 접속되는 컴퓨터에서 그 컴퓨터의 공개키(`.pub`)를 서버의 `~/.ssh/authorized_keys`에 한 줄 추가합니다.
 - **Oracle Run Command는 쓸 수 없습니다.** 서버 안에서 `ocarun` 계정으로 돌고 비밀번호 없는 sudo가 없어서, 키 등록이나 배포를 시킬 수 없습니다. (이를 위해 만든 동적 그룹 `dahim-vm-dg`와 정책 `dahim-vm-runcommand`는 쓸모가 없으므로 Oracle 콘솔에서 지워도 됩니다.)
 - 이 작업을 한 AI 세션에서는 어떤 서버에도 SSH로 접속할 수 없습니다(바깥으로 HTTPS만 나감). 서버 명령은 사람이 PowerShell에서 실행합니다.
 
 ## 4. 새 코드 반영 (배포)
-키가 있는 컴퓨터의 일반 PowerShell에서 한 줄입니다.
+이 서버는 코드를 **고정된 커밋 번호**로 받았기 때문에 `git pull`이 아니라 "새 커밋을 받아 그 번호로 바꾸는" 명령을 씁니다. `<커밋>`은 배포할 40자리 커밋 번호입니다(작업자가 알려 줍니다).
 ```powershell
-ssh -i "$HOME\.ssh\dahim_new" ubuntu@<읽기 서버 IP> "cd /opt/reading && sudo git pull -q && cd eye-tracker && sudo docker compose up -d --build app && sudo docker compose ps"
+ssh -i "$HOME\.ssh\dahim_oci_tokyo" ubuntu@<읽기 서버 IP> "cd /opt/reading && sudo git fetch -q origin && sudo git checkout -q <커밋> && cd eye-tracker && sudo docker compose up -d --build app && sudo docker compose ps"
 ```
 끝에 `app`이 `healthy`이면 됩니다. 몇 분 걸리고 그동안 잠깐 끊길 수 있습니다. DB(볼륨)는 그대로 유지됩니다.
 
 ## 5. 비밀값 교체 (SSO_SECRET)
 비밀값이 채팅 등에 노출됐거나 정기 교체할 때. 서버 안의 스크립트가 처리해서 PowerShell 따옴표 문제가 없습니다.
-1. 서버에서 새 값 만들기: `ssh -i "$HOME\.ssh\dahim_new" ubuntu@<읽기 서버 IP> "cd /opt/reading && sudo git pull -q && sudo bash eye-tracker/deploy/new-server/rotate-sso-secret.sh"` → `ROTATED`
+1. 서버에서 새 값 만들기: `ssh -i "$HOME\.ssh\dahim_oci_tokyo" ubuntu@<읽기 서버 IP> "sudo bash /opt/reading/eye-tracker/deploy/new-server/rotate-sso-secret.sh"` → `ROTATED`
 2. 학원 사이트로 옮기기(값은 화면에 나오지 않음):
 ```powershell
-$sec = ssh -i "$HOME\.ssh\dahim_new" ubuntu@<읽기 서버 IP> "cd /opt/reading && sudo git pull -q && sudo bash eye-tracker/deploy/new-server/print-sso-secret.sh"
+$sec = ssh -i "$HOME\.ssh\dahim_oci_tokyo" ubuntu@<읽기 서버 IP> "sudo bash /opt/reading/eye-tracker/deploy/new-server/print-sso-secret.sh"
 "비밀값 길이: $($sec.Length)"   # 64가 나와야 함
 $cmd = "(umask 077; printf '\074?php return \047%s\047;\n' $sec > ~/domains/dahim.kr/reading_secret.php); wc -c ~/domains/dahim.kr/reading_secret.php"
 ssh -p 65002 <Hostinger 사용자>@<Hostinger IP> $cmd   # 81 바이트
