@@ -241,6 +241,19 @@
       && r.at >= lo && r.at < hi);
   }
 
+  // Phones show the activity-log filters as one line ("11-01 ~ 11-28 · 누가 전체 · 종류 전체")
+  // with a 바꾸기 button. actorText/actionText: the chosen options' labels ('' = 전체).
+  function auditFilterSummary({ from = '', to = '' } = {}, { actorText = '', actionText = '' } = {}) {
+    const md = (d) => d.slice(5);
+    const period = from && to ? `${md(from)} ~ ${md(to)}` : from ? `${md(from)}부터` : to ? `${md(to)}까지` : '기간 전체';
+    return [period, `누가 ${actorText || '전체'}`, `종류 ${actionText || '전체'}`].join(' · ');
+  }
+
+  // The detail trend chart's drawing size: phones (640px and narrower) get a narrower drawing so
+  // its 12px labels stay readable when the SVG is scaled to the screen width.
+  const PHONE_MAX_W = 640;
+  const trendSize = (viewportW) => (Number(viewportW) <= PHONE_MAX_W ? { width: 360, height: 190 } : { width: 760, height: 180 });
+
   // "2026-11-28 11:02" / "2026-11-28" in Korean time, whatever the viewer's clock zone.
   function fmtKst(ms, withTime = true) {
     const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
@@ -254,6 +267,7 @@
     sessionState, sessionStats, latestSummary, childStats, groupChips, filterChildren, paginate, pageCaption,
     trendStats, shareStatus, maskToken, accountLabel, ROLE_LABEL, actionLabel, ACTION_LABEL, filterAudit, fmtKst, NO_GROUP,
     weekStartKst, daysAgo, agoLabel, isStale, lastMeasuredAt, fmtWeekStart, summaryTiles, trendPlot, STALE_DAYS,
+    auditFilterSummary, trendSize, PHONE_MAX_W,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = exported;
   if (root) root.ReadingApp = Object.assign(root.ReadingApp || {}, exported);

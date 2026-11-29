@@ -453,33 +453,98 @@
     return el('div', { class: 'dh-cmdk' }, btn, pop);
   }
 
+  // Mobile menu (site .mobile-menu-overlay, shown from the hamburger at 1300px and below): the
+  // groups as an accordion, each column as a sub-accordion. The group and the column holding this
+  // tool start open, like the site's $dh_group_active / $cActive for an address under /reading/.
+  function menuModel(role) {
+    return navFor(role).map((g) => {
+      const cols = g.cols.map((c) => ({ ...c, open: c.items.some((it) => it.tool) }));
+      return { ...g, open: cols.some((c) => c.open), cols };
+    });
+  }
+
+  // Tab inside the open menu wraps around: the index to focus next among `count` controls.
+  function nextFocusIndex(count, index, back) {
+    if (count <= 0) return -1;
+    if (index < 0) return back ? count - 1 : 0;
+    return (index + (back ? count - 1 : 1)) % count;
+  }
+
+  function accordion(head, body, open) {
+    const set = (yes) => {
+      head.classList.toggle('open', yes);
+      head.setAttribute('aria-expanded', yes ? 'true' : 'false');
+      body.hidden = !yes;
+    };
+    set(open);
+    head.addEventListener('click', () => set(body.hidden));
+  }
+
+  let menuSeq = 0;
   function drawer() {
-    const panel = el('div', { class: 'dh-drawer', id: 'dh-drawer', role: 'dialog', 'aria-label': '메뉴', hidden: true });
-    const btn = el('button', { type: 'button', class: 'dh-burger', 'aria-label': '메뉴 열기', 'aria-expanded': 'false', 'aria-controls': 'dh-drawer' }, icon('menu', 20));
-    const close = el('button', { type: 'button', class: 'dh-drawer-close', 'aria-label': '메뉴 닫기' }, icon('close', 20));
-    const open = (yes) => {
-      panel.hidden = !yes;
+    const btn = el('button', { type: 'button', class: 'dh-burger', 'aria-label': '메뉴 열기', 'aria-expanded': 'false', 'aria-controls': 'dh-m-menu', 'aria-haspopup': 'dialog' },
+      el('span', { 'aria-hidden': 'true' }), el('span', { 'aria-hidden': 'true' }), el('span', { 'aria-hidden': 'true' }));
+    const close = el('button', { type: 'button', class: 'dh-m-close', 'aria-label': '메뉴 닫기' }, icon('close', 18));
+    const nav = el('nav', { class: 'dh-m-nav', 'aria-label': '다힘 메뉴' });
+    const panel = el('div', { class: 'dh-m-menu', id: 'dh-m-menu', role: 'dialog', 'aria-modal': 'true', 'aria-label': '메뉴' },
+      el('span', { class: 'dh-m-close-label', 'aria-hidden': 'true' }, 'CLOSE'), close, nav);
+    const isOpen = () => panel.classList.contains('open');
+    const open = (yes, { restore = true } = {}) => {
+      if (yes === isOpen()) return;
+      panel.classList.toggle('open', yes);
+      btn.classList.toggle('open', yes);
       btn.setAttribute('aria-expanded', yes ? 'true' : 'false');
-      if (yes) close.focus(); else btn.focus();
+      document.body.classList.toggle('dh-m-locked', yes);
+      if (yes) close.focus();
+      else if (restore) btn.focus();
     };
     btn.addEventListener('click', () => open(true));
     close.addEventListener('click', () => open(false));
-    panel.addEventListener('keydown', (e) => { if (e.key === 'Escape') open(false); });
-    return { btn, panel, close };
+    // The site closes the menu when the empty overlay area is pressed.
+    panel.addEventListener('click', (e) => { if (e.target === panel) open(false); });
+    panel.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); open(false); return; }
+      if (e.key !== 'Tab') return;
+      const items = [...panel.querySelectorAll('button, a[href]')].filter((x) => x.offsetParent !== null);
+      const next = nextFocusIndex(items.length, items.indexOf(document.activeElement), e.shiftKey);
+      if (next < 0) return;
+      e.preventDefault();
+      items[next].focus();
+    });
+    // Wider than the site's 1300px switch: the hamburger is gone, so the menu closes.
+    if (typeof window.matchMedia === 'function') {
+      const wide = window.matchMedia('(min-width: 1301px)');
+      const onWide = () => { if (wide.matches) open(false, { restore: false }); };
+      if (wide.addEventListener) wide.addEventListener('change', onWide);
+    }
+    return { btn, panel, close, nav, open };
   }
 
   function fillDrawer(d) {
     const v = roleView(state.role);
-    const out = el('button', { type: 'button', class: 'dh-logout' }, el('span', {}, 'LOGOUT'), icon('logout', 13));
+    const out = el('button', { type: 'button', class: 'dh-m-head dh-m-logout' }, icon('logout', 16), el('span', {}, '로그아웃'));
     out.addEventListener('click', logout);
-    d.panel.replaceChildren(
+    const groups = menuModel(state.role).map((g) => {
+      const id = `dh-m-g${(menuSeq += 1)}`;
+      const head = el('button', { type: 'button', class: 'dh-m-head', 'aria-controls': id },
+        icon(GROUP_ICON[g.key] || 'book', 17), el('span', {}, g.label), icon('chevron', 13));
+      const body = el('div', { class: 'dh-m-body', id }, g.cols.map((c) => {
+        const links = c.items.map((it) => el('a', { class: it.tool ? 'dh-m-link is-tool' : 'dh-m-link', href: it.href, 'aria-current': it.tool ? 'page' : null },
+          icon(it.tool ? 'eye' : 'book', 15), el('span', {}, it.label), it.tool ? el('span', { class: 'dh-tool-tag' }, '이 도구') : null));
+        if (!c.title) return links;
+        const subId = `dh-m-s${(menuSeq += 1)}`;
+        const sub = el('button', { type: 'button', class: 'dh-m-sub', 'aria-controls': subId }, el('span', {}, c.title), icon('chevron', 12));
+        const subBody = el('div', { class: 'dh-m-sub-body', id: subId }, links);
+        accordion(sub, subBody, c.open);
+        return [sub, subBody];
+      }).flat());
+      accordion(head, body, g.open);
+      return [head, body];
+    });
+    d.nav.replaceChildren(
       el('div', { class: 'dh-drawer-head' }, el('span', { class: 'dh-avatar', 'aria-hidden': 'true' }, v.initial),
-        el('span', { class: 'dh-who' }, el('strong', {}, v.who), el('small', {}, `${v.badge} · ${v.sub}`)), d.close),
-      el('nav', { class: 'dh-drawer-nav', 'aria-label': '다힘 메뉴' }, navFor(state.role).map((g) => el('details', { class: 'dh-acc', open: g.key === ACTIVE_GROUP },
-        el('summary', {}, icon(GROUP_ICON[g.key] || 'book', 15), g.label),
-        g.cols.map((c) => el('div', { class: 'dh-acc-col' }, c.title ? el('div', { class: 'dh-mega-col-title' }, c.title) : null,
-          c.items.map((it) => el('a', { class: it.tool ? 'dh-mega-link is-tool' : 'dh-mega-link', href: it.href, 'aria-current': it.tool ? 'page' : null }, el('span', {}, it.label)))))))),
-      out);
+        el('span', { class: 'dh-who' }, el('strong', {}, v.who), el('small', {}, `${v.badge} · ${v.sub}`))),
+      ...groups.flat(), out);
   }
 
   // Draws the header into `mount` (an element at the top of <body>). The role arrives later from
@@ -548,7 +613,7 @@
     if (state.parts) state.parts.crumbCur.textContent = text;
   }
 
-  const exported = { navFor, pinsFor, searchMenu, ROLE_VIEW, SITE, TOOL };
+  const exported = { navFor, pinsFor, searchMenu, menuModel, nextFocusIndex, ROLE_VIEW, SITE, TOOL };
   if (typeof module !== 'undefined' && module.exports) module.exports = exported;
   if (root) root.ReadingApp = Object.assign(root.ReadingApp || {}, { siteHeader: { ...exported, mount, setRole, setCrumb, logout }, icon });
 })(typeof window !== 'undefined' ? window : undefined);

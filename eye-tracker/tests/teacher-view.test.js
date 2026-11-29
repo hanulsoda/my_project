@@ -143,7 +143,8 @@ test('children page: design D2 v2 structure, no real-name field, delete keeps th
   assert.match(html, /data-view="teachers" hidden/, 'director tabs start hidden');
   assert.doesNotMatch(html, /(?:실명|이름)\s*<input|id="[a-z-]*name"/);
   const js = read('js/children.js');
-  assert.match(js, /영구 삭제되며 되돌릴 수 없어요/);
+  // the permanent-deletion warning stays (its own red line under "지워지는 것", design D2 mobile)
+  assert.match(js, /warn: '영구 삭제예요\. 지운 뒤에는 되돌릴 수 없고, 이미 보낸 보고서 링크도 열리지 않아요\.'/);
   assert.match(js, /summaryTiles\(children, lastBy, Date\.now\(\)\)/, 'the tiles are counted in the browser from the list data');
   assert.match(js, /confirmDialog\(\{\s*title: `\$\{child\.code\} 아이를 삭제할까요\?`/);
   assert.match(js, /me\.role !== 'admin'/, 'teacher / director tabs follow the role');

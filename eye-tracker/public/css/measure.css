@@ -125,3 +125,21 @@
 @media (max-width: 600px) {
   .field-row, .summary-tiles { display: flex; flex-direction: column; }
 }
+
+/* Phone notice (Figma 72:1645): the check needs a screen at least 600px wide. */
+.m-small:not([hidden]) { display: flex; flex-direction: column; gap: 16px; max-width: 560px; }
+.m-small-card { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 32px 20px; }
+.m-small-icon { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 12px; background: var(--cd-acc-soft); color: var(--cd-acc); }
+.m-small .cd-empty-title { font-size: 16px; line-height: 22px; }
+.m-small-text { font-size: 14px; line-height: 1.6; color: var(--cd-ink-2); }
+.m-small-how { width: 100%; padding: 12px 14px; border-radius: 12px; background: #f8fafc; text-align: left; color: var(--cd-ink-2); font-size: 14px; line-height: 1.6; }
+.m-small-how-title { font-size: 13px; font-weight: 700; color: var(--cd-ink-3); }
+.m-small-how ol { margin: 4px 0 0; padding-left: 20px; }
+.m-small-main { width: 100%; min-height: 48px; margin-top: 4px; }
+.m-small-copy { width: 100%; min-height: 44px; }
+.m-small-msg { min-height: 0; font-size: 13.5px; color: var(--cd-ink-3); }
+.m-small-msg:empty { display: none; }
+@media (max-width: 640px) {
+  .measure-page main.measure { padding: 16px 14px 48px; }
+  .measure-head { padding: 16px 14px 0; }
+}

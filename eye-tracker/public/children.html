@@ -161,13 +161,13 @@
 
     <div id="table-box" hidden>
       <div class="cd-table-wrap">
-        <table id="child-table" class="cd-table child-table">
-          <thead>
-            <tr><th scope="col"><span class="col-wide-label">아이 코드</span><span class="col-narrow-label">아이</span></th><th scope="col" class="col-wide">이니셜</th>
-              <th scope="col"><span class="col-wide-label">학년대</span><span class="col-narrow-label">학년대 · 그룹</span></th><th scope="col" class="col-wide">그룹</th>
-              <th scope="col">동의</th><th scope="col">최근 측정</th><th scope="col">작업</th></tr>
+        <table id="child-table" class="cd-table child-table" role="table" aria-label="아이 목록">
+          <thead role="rowgroup">
+            <tr role="row"><th scope="col" role="columnheader"><span class="col-wide-label">아이 코드</span><span class="col-narrow-label">아이</span></th><th scope="col" role="columnheader" class="col-wide">이니셜</th>
+              <th scope="col" role="columnheader"><span class="col-wide-label">학년대</span><span class="col-narrow-label">학년대 · 그룹</span></th><th scope="col" role="columnheader" class="col-wide">그룹</th>
+              <th scope="col" role="columnheader">동의</th><th scope="col" role="columnheader">최근 측정</th><th scope="col" role="columnheader">작업</th></tr>
           </thead>
-          <tbody id="children"></tbody>
+          <tbody id="children" role="rowgroup"></tbody>
         </table>
         <div id="empty" class="t-empty" hidden>
           <p id="empty-title" class="cd-empty-title">조건에 맞는 아이가 없어요</p>
@@ -196,10 +196,10 @@
     </div>
     <p class="cd-msg"><span data-icon="info" aria-hidden="true"></span><span>다힘 사이트에서 처음 들어온 원장님과 선생님 계정이에요. 비활성화하면 다힘 사이트에서도 이 도구에 들어올 수 없어요.</span></p>
     <div class="cd-table-wrap">
-      <table class="cd-table">
-        <thead><tr><th scope="col">계정</th><th scope="col">역할</th><th scope="col">상태</th><th scope="col">맡은 아이</th>
-          <th scope="col">마지막 로그인</th><th scope="col">작업</th></tr></thead>
-        <tbody id="teachers"></tbody>
+      <table class="cd-table t-teacher-table" role="table" aria-label="선생님 계정">
+        <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">계정</th><th scope="col" role="columnheader">역할</th><th scope="col" role="columnheader">상태</th><th scope="col" role="columnheader">맡은 아이</th>
+          <th scope="col" role="columnheader">마지막 로그인</th><th scope="col" role="columnheader">작업</th></tr></thead>
+        <tbody id="teachers" role="rowgroup"></tbody>
       </table>
     </div>
     <p class="t-caption">선생님 계정은 다힘 사이트에서 만들어요. 이 화면에서는 들어오는 것만 막거나 풀 수 있어요.</p>
@@ -221,18 +221,26 @@
 
   <!-- 활동 기록 (원장) -->
   <section id="view-audit" class="t-view" hidden aria-label="활동 기록">
-    <div class="cd-form t-audit-filters">
+    <div id="audit-filter-bar" class="cd-panel t-filter-bar">
+      <div class="t-filter-bar-text"><p class="t-filter-bar-label">거르기</p><p id="audit-filter-sum"></p></div>
+      <button id="audit-filter-open" type="button" class="cd-btn" aria-haspopup="dialog" aria-controls="audit-filters" aria-expanded="false">바꾸기</button>
+    </div>
+    <div id="audit-scrim" class="t-scrim" hidden></div>
+    <div id="audit-filters" class="cd-form t-audit-filters" aria-labelledby="audit-filters-title">
+      <span class="t-grab t-sheet-only" aria-hidden="true"></span>
+      <h2 id="audit-filters-title" class="t-sheet-title t-sheet-only">활동 기록 거르기</h2>
       <div class="t-field"><label for="f-actor">누가</label><select id="f-actor"><option value="">전체</option></select></div>
       <div class="t-field"><label for="f-action">활동 종류</label><select id="f-action"><option value="">전체</option></select></div>
       <div class="t-field t-date-field"><label for="f-from">시작일</label><input id="f-from" type="date"></div>
       <div class="t-field t-date-field"><label for="f-to">종료일</label><input id="f-to" type="date"></div>
       <button id="f-reset" type="button" class="cd-btn">초기화</button>
+      <button id="f-apply" type="button" class="cd-btn is-primary t-sheet-only">적용</button>
     </div>
     <p class="cd-msg"><span data-icon="info" aria-hidden="true"></span><span>개인정보는 기록에 남기지 않아요. 아이는 코드로만 보이고, 비밀번호와 링크 값은 저장하지 않아요.</span></p>
     <div class="cd-table-wrap">
-      <table id="audit-table" class="cd-table">
-        <thead><tr><th scope="col">시각</th><th scope="col">누가</th><th scope="col">무엇을</th><th scope="col">대상</th></tr></thead>
-        <tbody id="audit"></tbody>
+      <table id="audit-table" class="cd-table" role="table" aria-label="활동 기록">
+        <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">시각</th><th scope="col" role="columnheader">누가</th><th scope="col" role="columnheader">무엇을</th><th scope="col" role="columnheader">대상</th></tr></thead>
+        <tbody id="audit" role="rowgroup"></tbody>
       </table>
       <p id="audit-empty" class="t-empty" hidden>조건에 맞는 기록이 없어요.</p>
     </div>
@@ -246,7 +254,8 @@
   </section>
 </main>
 
-<dialog id="confirm" class="t-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-body">
+<dialog id="confirm" class="t-dialog t-sheet-dialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-body confirm-warn">
+  <span class="t-grab" aria-hidden="true"></span>
   <div class="t-dialog-head">
     <span class="t-dialog-icon" data-icon="warn" aria-hidden="true"></span>
     <h2 id="confirm-title"></h2>
@@ -256,6 +265,7 @@
     <p class="t-dialog-list-label">지워지는 것</p>
     <p id="confirm-items"></p>
   </div>
+  <p id="confirm-warn" class="t-dialog-warn" hidden><span data-icon="warn" aria-hidden="true"></span><span id="confirm-warn-text"></span></p>
   <div class="t-dialog-actions">
     <button id="confirm-cancel" type="button" class="cd-btn">취소</button>
     <button id="confirm-ok" type="button" class="cd-btn is-danger-fill"></button>
@@ -266,6 +276,7 @@
 <script src="/js/dom.js"></script>
 <script src="/js/api.js"></script>
 <script src="/js/site-header.js"></script>
+<script src="/js/screen-size.js"></script>
 <script src="/js/metrics-view.js"></script>
 <script src="/js/teacher-view.js"></script>
 <script src="/js/children.js"></script>

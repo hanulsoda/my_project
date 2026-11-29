@@ -12,6 +12,8 @@
 .nowrap { white-space: nowrap; }
 .struck { text-decoration: line-through; }
 .t-wide-only { display: inline; }
+.t-short, .t-sheet-only, .t-grab, .t-filter-bar { display: none; }
+.t-phone-note { flex-basis: 100%; }
 .t-info { align-items: stretch; }
 
 /* Forms (아이 추가, 다힘 학생) */
@@ -202,6 +204,8 @@
 .t-dialog-list-label { font-size: 12.5px; font-weight: 600; color: var(--cd-ink-3); }
 #confirm-items { margin-top: 4px; font-size: 14px; font-weight: 700; color: var(--cd-ink); }
 .t-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 22px; }
+.t-dialog > .t-dialog-warn { display: flex; gap: 8px; align-items: flex-start; margin-top: 14px; font-size: 14px; line-height: 1.55; font-weight: 600; color: var(--cd-bad); }
+.t-dialog-warn .dh-ico { flex: none; margin-top: 2px; }
 
 .toast { position: fixed; right: 24px; bottom: 24px; z-index: 60; display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 48px); padding: 12px 16px;
   border: 1px solid var(--cd-line); border-radius: 12px; background: #fff; box-shadow: var(--dh-pop-shadow); font-size: 14px; }
@@ -243,4 +247,187 @@
   .t-info-item + .t-info-item { border-left: 0; border-top: 1px solid var(--cd-line); }
   .t-stat-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .t-start { padding: 20px; }
+}
+
+/* ==== Phones (Figma "12 선생님·원장 화면 모바일 (다힘 스킨)"): 640px and narrower =================
+   Same markup as the wider layouts: the tables are drawn as cards / a compact list, the list's
+   CSV + 아이 추가 move to a bar fixed at the bottom, the delete dialog becomes a bottom sheet. */
+@media (max-width: 640px) {
+  .cd-wrap { padding: 16px 14px 48px; }
+  body:has(#list-actions:not([hidden])) .t-main { padding-bottom: calc(48px + 73px + env(safe-area-inset-bottom)); }
+  .dh-ph { gap: 12px; }
+  .dh-ph-title { font-size: 20px; line-height: 26px; }
+  .dh-ph-tabs { flex-wrap: nowrap; margin: 16px 0; }
+  .dh-ph-tabs .dh-ph-tab { flex: 1 1 0; justify-content: center; min-width: 0; padding: 0 2px; font-size: 13.5px; letter-spacing: -.02em; white-space: nowrap; }
+  .cd-panel { padding: 16px; }
+  .t-view:not([hidden]) { gap: 16px; }
+  .cd-btn, .cd-input, .cd-form input:not([type="checkbox"]):not([type="radio"]), .cd-form select, .t-chip, .cd-check { min-height: 44px; }
+  .cd-btn.lg { min-height: 48px; }
+  .t-long { display: none; }
+  .t-short { display: inline; }
+  .t-form-actions .cd-btn { flex: 1 1 0; }
+
+  /* bottom bar: CSV + 아이 추가 (the list's head actions) */
+  #list-actions:not([hidden]) { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: flex; flex-wrap: nowrap; gap: 8px;
+    padding: 12px 14px calc(12px + env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid var(--cd-line); box-shadow: 0 -4px 16px rgba(15, 23, 42, .06); }
+  #list-actions .cd-btn { min-height: 48px; }
+  #list-actions .is-primary { flex: 1; }
+  .toast { left: 14px; right: 14px; bottom: calc(84px + env(safe-area-inset-bottom)); max-width: none; }
+
+  /* 시작하기 */
+  .t-start { gap: 16px; padding: 16px; }
+  .t-start-title { font-size: 17px; line-height: 24px; }
+  .t-steps { margin-top: 12px; }
+  .t-steps li { gap: 12px; padding: 14px 0; }
+  .t-steps .cd-btn { width: 100%; min-height: 48px; }
+  .t-start-side { padding: 16px; }
+
+  /* summary tiles 2x2 */
+  .t-tile { padding: 14px; gap: 2px; }
+  .t-tile.is-warn { background: var(--cd-warn-soft); }
+  .t-tile-label { align-items: flex-start; font-size: 13.5px; }
+  .t-tile-label .dh-ico { margin-top: 2px; }
+  .t-tile.is-warn .t-tile-cap { color: var(--cd-ink-2); }
+  .t-tile-link { min-height: 44px; margin: 2px 0 -8px -8px; }
+
+  /* search, chips (one row that scrolls sideways inside itself), consent filter */
+  .t-filters { gap: 12px; }
+  .t-search { flex: 1 1 100%; }
+  .t-search .dh-ico { top: 14px; }
+  .t-chips { order: 2; flex: 1 1 100%; min-width: 0; flex-wrap: nowrap; gap: 8px; margin: -6px -14px; padding: 6px 36px 6px 14px; overflow-x: auto; scroll-snap-type: x proximity;
+    scroll-padding: 0 14px; -webkit-overflow-scrolling: touch; scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); }
+  .t-chips::-webkit-scrollbar { height: 0; }
+  .t-chip { flex: none; scroll-snap-align: start; }
+  .t-missing { order: 3; }
+  .t-stale-note { flex-wrap: wrap; }
+
+  /* the child table as cards */
+  #table-box .cd-table-wrap { overflow: visible; background: transparent; border: 0; border-radius: 0; box-shadow: none; }
+  .child-table, .child-table tbody { display: block; }
+  .child-table thead, .t-teacher-table thead, #audit-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .child-table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; column-gap: 10px; margin-bottom: 12px; padding: 16px;
+    background: #fff; border: 1px solid var(--cd-line); border-radius: var(--cd-r); box-shadow: var(--cd-shadow); }
+  .child-table tbody tr:last-child { margin-bottom: 0; }
+  .child-table tbody tr > *, .child-table tbody tr:hover > * { display: block; height: auto; min-width: 0; padding: 0; border: 0; background: transparent; }
+  .child-table tbody tr > .col-wide { display: none; }
+  .child-table .cell-code { grid-column: 1; grid-row: 1; white-space: normal; }
+  .child-table .t-inline-initials { font-size: 14px; }
+  .child-table .cell-band { grid-column: 1; grid-row: 2; margin-top: 2px; font-size: 13.5px; color: var(--cd-ink-3); }
+  .child-table .t-inline-group { display: inline; margin: 0; }
+  .child-table .t-inline-group::before { content: ' · '; }
+  .child-table tbody tr > .cell-consent { display: contents; }
+  .child-table .cell-consent .dh-status-chip { grid-column: 2; grid-row: 1 / span 2; justify-self: end; }
+  .child-table .cell-recent { grid-column: 1 / -1; grid-row: 3; min-width: 0; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--cd-line-soft); font-size: 13.5px; }
+  .child-table td[data-l]::before { content: attr(data-l); display: block; margin-bottom: 4px; font-size: 12.5px; font-weight: 700; color: var(--cd-ink-3); }
+  .child-table .t-recent-date { font-size: 14px; }
+  .child-table .t-key { font-size: 14px; font-weight: 700; color: var(--cd-ink); }
+  .t-tiles, .t-info { padding: 0; }
+  .child-table .cell-consent .t-consent-enter { display: flex; grid-column: 1 / -1; grid-row: 4; width: 100%; margin-top: 12px; }
+  .child-table .cell-act { grid-column: 1 / -1; grid-row: 5; margin-top: 12px; }
+  .child-table .cell-actions .cd-btn { min-height: 44px; }
+  .child-table .cell-actions .cd-btn:first-child { flex: 1; }
+  .child-table .cell-actions .t-del { width: 88px; border-color: var(--cd-bad-line); background: #fff; }
+  .child-table tbody tr.row-warn { background: var(--cd-note-soft); border-color: var(--cd-note-line); }
+  .child-table tr.row-warn .cell-recent { border-top: 0; padding-top: 0; color: var(--cd-warn); }
+  .child-table tbody tr.row-skeleton { grid-template-columns: 1fr; gap: 8px; }
+  .child-table tbody tr.row-skeleton > * { grid-column: 1; grid-row: auto; }
+  .t-empty { padding: 32px 16px; background: #fff; border: 1px dashed #d5dae3; border-radius: var(--cd-r); }
+  .t-table-foot { margin-top: 16px; }
+  .t-pager { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+  .t-pager .cd-btn { min-height: 44px; }
+
+  /* 선생님 관리: account cards */
+  #view-teachers .cd-table-wrap { overflow: visible; background: transparent; border: 0; border-radius: 0; box-shadow: none; }
+  .t-teacher-table, .t-teacher-table tbody { display: block; }
+  .t-teacher-table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 12px; margin-bottom: 12px; padding: 16px;
+    background: #fff; border: 1px solid var(--cd-line); border-radius: var(--cd-r); box-shadow: var(--cd-shadow); }
+  .t-teacher-table tbody tr > *, .cd-table.t-teacher-table tbody tr:hover > * { display: block; padding: 0; border: 0; background: transparent; }
+  .t-teacher-table .t-account { grid-column: 1; grid-row: 1; font-size: 15px; white-space: normal; }
+  .t-teacher-table .c-role { grid-column: 1; grid-row: 2; margin-top: 4px; }
+  .t-teacher-table .c-state { grid-column: 2; grid-row: 1 / span 2; justify-self: end; }
+  .t-teacher-table .c-kids { grid-column: 1; grid-row: 3; margin-top: 12px; }
+  .t-teacher-table .c-login { grid-column: 2; grid-row: 3; margin-top: 12px; white-space: normal; }
+  .t-teacher-table td[data-l]::before { content: attr(data-l); display: block; font-size: 12.5px; font-weight: 700; color: var(--cd-ink-3); }
+  .t-teacher-table .c-act { grid-column: 1 / -1; grid-row: 4; margin-top: 12px; }
+  .t-teacher-table .c-act .cd-btn { width: 100%; }
+  .t-teacher-table .c-act .t-reenable { background: var(--cd-acc-soft); border-color: var(--cd-acc-line); color: var(--cd-acc-ink); }
+  .t-teacher-table .c-act.is-self { padding-top: 12px; border-top: 1px solid var(--cd-line-soft); font-size: 13.5px; }
+  .t-teacher-table tbody tr.row-dim { background: #f8fafc; }
+
+  /* 활동 기록: one panel, three lines per entry */
+  .t-filter-bar { display: flex; align-items: center; gap: 12px; margin: 0; padding: 12px 12px 12px 16px; }
+  .t-filter-bar-text { flex: 1; min-width: 0; }
+  .t-filter-bar-label { font-size: 12.5px; font-weight: 700; color: var(--cd-ink-3); }
+  #audit-filter-sum { font-size: 14px; color: var(--cd-ink); }
+  .t-audit-filters:not(.is-sheet) { display: none; }
+  #view-audit .cd-table-wrap { padding: 0 16px; }
+  #audit-table, #audit-table tbody { display: block; }
+  #audit-table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--cd-line-soft); }
+  #audit-table tbody tr:last-child { border-bottom: 0; }
+  #audit-table tbody tr > *, #audit-table tbody tr:hover > * { display: block; padding: 0; border: 0; background: transparent; }
+  #audit-table .a-what { grid-column: 1; grid-row: 1; }
+  #audit-table .a-at { grid-column: 2; grid-row: 1; font-size: 12.5px; color: var(--cd-ink-3); }
+  #audit-table .a-who { grid-column: 1 / -1; grid-row: 2; margin-top: 4px; font-size: 14px; font-weight: 600; white-space: normal; }
+  #audit-table .a-target { grid-column: 1 / -1; grid-row: 3; margin-top: 2px; font-size: 13.5px; color: var(--cd-ink-3); }
+  #audit-table td[data-l]::before { content: attr(data-l) ' · '; }
+
+  /* bottom sheets: the activity filters and the confirm dialog */
+  .t-scrim:not([hidden]) { position: fixed; inset: 0; z-index: 70; background: rgba(15, 23, 42, .45); }
+  .t-audit-filters.is-sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 71; display: flex; flex-direction: column; align-items: stretch; gap: 12px;
+    max-height: calc(100dvh - 40px); overflow-y: auto; padding: 8px 20px calc(28px + env(safe-area-inset-bottom)); background: #fff; border-radius: 22px 22px 0 0; box-shadow: var(--dh-pop-shadow); }
+  .t-audit-filters.is-sheet .t-field { flex: none; }
+  .t-audit-filters.is-sheet .t-sheet-only { display: block; }
+  .t-audit-filters.is-sheet #f-apply { display: flex; order: 10; min-height: 48px; }
+  .t-audit-filters.is-sheet #f-reset { order: 11; border-color: transparent; background: transparent; color: var(--cd-acc); }
+  .t-sheet-title { font-size: 18px; line-height: 26px; font-weight: 800; }
+  .t-grab { width: 36px; height: 4px; margin: 0 auto 8px; border-radius: 4px; background: #cbd5e1; }
+  .t-audit-filters.is-sheet .t-grab, .t-sheet-dialog .t-grab { display: block; }
+  /* The site's modal rule ([role=dialog][aria-modal=true] { padding-top: 78px; align-items: flex-start } !important) is overridden here. */
+  .t-dialog.t-sheet-dialog { align-items: flex-end !important; width: 100%; max-width: 100%; max-height: calc(100dvh - 40px); margin: auto 0 0; padding: 8px 20px calc(28px + env(safe-area-inset-bottom)) !important;
+    border-radius: 22px 22px 0 0; overflow-y: auto; }
+  .t-dialog-head { flex-direction: column; align-items: flex-start; gap: 14px; }
+  .t-dialog-icon { width: 44px; height: 44px; }
+  .t-dialog > p#confirm-body { margin-top: 10px; }
+  .t-dialog-list { background: var(--cd-bad-soft); border: 1px solid var(--cd-bad-line); border-radius: 12px; }
+  .t-dialog-list-label { color: var(--cd-bad); }
+  #confirm-items { font-weight: 500; }
+  .t-dialog-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .t-dialog-actions .cd-btn { min-height: 48px; }
+
+  /* child detail: one column */
+  .t-back { min-height: 44px; }
+  .t-child-title { font-size: 20px; line-height: 26px; }
+  .t-detail-head { flex-direction: column; align-items: stretch; gap: 12px; }
+  .t-detail-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .t-detail-actions .t-start-btn { order: -1; }
+  .t-info-item { padding: 14px 16px; gap: 6px; }
+  .t-info-edit { flex-wrap: nowrap; justify-content: space-between; }
+  .t-info-edit .t-info-text { flex: 1 1 auto; }
+  .t-info-edit .cd-btn.is-text { flex: none; border-color: var(--cd-line); background: #fff; color: var(--cd-ink); }
+  .t-info-edit:has(.cd-input) { flex-wrap: wrap; }
+  .t-info-edit .cd-input { flex: 1 1 100%; }
+  .t-consent-edit { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .t-consent-edit > .dh-status-chip { grid-column: 1 / -1; justify-self: start; }
+  .t-consent-edit > .cd-input { grid-column: 1 / -1; }
+  .t-consent-edit > .cd-btn:only-of-type { grid-column: 1 / -1; }
+  .t-consent-edit .cd-btn.is-text.danger { color: var(--cd-bad); border-color: var(--cd-bad-line); }
+  .t-panel-head { flex-direction: column; align-items: flex-start; }
+  .t-trend-sum { flex-wrap: wrap; }
+  .t-record { gap: 12px; padding: 16px 0; }
+  .t-record-head { display: contents; }
+  .t-record-title { order: 1; flex-direction: column; align-items: flex-start; gap: 4px; }
+  .t-record > .t-stat-row, .t-record > .cd-note, .t-record > .t-legacy, .t-record > .analyzing { order: 2; }
+  .t-record > .t-note-row { order: 3; }
+  .t-record-actions { order: 4; display: grid; grid-template-columns: 1fr 1fr; }
+  .t-record-actions .is-soft { order: -1; }
+  .t-stat-row { gap: 0; padding: 4px 14px; border-radius: 12px; background: #f8fafc; }
+  .t-stat { padding: 10px 0; border-bottom: 1px solid var(--cd-line); }
+  .t-stat:nth-last-child(-n+2) { border-bottom: 0; }
+  .t-more-row .cd-btn { width: 100%; }
+  .t-days { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .t-days .t-chip { justify-content: center; min-height: 44px; }
+  .t-link-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .t-create { min-height: 48px; }
+  .t-invite .cd-btn { width: 100%; }
 }

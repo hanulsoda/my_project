@@ -6,7 +6,7 @@
   const { api, h, copyText, runBallCalibration, startCapture, targetPositions, targetError, summarize, formatResult } = RA;
   const { percentOfDiagonal, accuracyVerdict, overThreshold, targetName, targetStates } = RA;
   const $ = (id) => document.getElementById(id);
-  const SCREENS = ['s-loading', 's-setup', 's-ready', 's-result', 's-error'];
+  const SCREENS = ['s-loading', 's-setup', 's-small', 's-ready', 's-result', 's-error'];
   const CALIBRATION_SECONDS = 10;
   const SETTLE_MS = 800; // time for the eyes to arrive at a new target before samples count
   const COLLECT_MS = 1000;
@@ -235,7 +235,22 @@
     $('copy').addEventListener('click', onCopy);
     $('again').addEventListener('click', backToSetup);
     $('error-back').addEventListener('click', backToSetup);
+    $('small-copy').addEventListener('click', async () => {
+      const ok = await copyText(location.href);
+      $('small-copy-msg').textContent = ok ? '주소를 복사했어요. 태블릿이나 노트북에서 열어 주세요.' : '자동 복사가 막혀 있어요. 주소창의 주소를 직접 복사해 주세요.';
+    });
+    // Phones (under 600px wide) get a notice instead of the check; turning or widening the
+    // window decides again, but only while nothing has started.
+    const fit = () => {
+      const onStart = !$('s-setup').hidden || !$('s-small').hidden;
+      if (!onStart || cameraOn) return;
+      const small = !RA.screenSize.canMeasureAt(window.innerWidth);
+      $('small-width').textContent = String(window.innerWidth);
+      show(small ? 's-small' : 's-setup');
+    };
     show('s-setup');
+    fit();
+    window.addEventListener('resize', fit);
   }
 
   init();

@@ -9,7 +9,7 @@
     api, h, copyText, sessionSummary, GRADE_LABEL, icon, siteHeader,
     sessionState, sessionStats, latestSummary, groupChips, filterChildren, paginate, pageCaption,
     shareStatus, maskToken, accountLabel, ROLE_LABEL, actionLabel, ACTION_LABEL, filterAudit, fmtKst,
-    summaryTiles, lastMeasuredAt, fmtWeekStart, agoLabel, isStale, trendPlot,
+    summaryTiles, lastMeasuredAt, fmtWeekStart, agoLabel, isStale, trendPlot, auditFilterSummary, trendSize, PHONE_MAX_W, screenSize,
   } = window.ReadingApp;
   const $ = (id) => document.getElementById(id);
   const KIND_LABEL = { reference: '기준 지문', new: '새 지문' };
@@ -58,8 +58,10 @@
   }
 
   // Confirm dialog (focus starts on 취소, Esc closes, focus returns to the button that opened it).
-  // items: what goes away, shown in the "지워지는 것" box. Resolves true only for the confirming button.
-  function confirmDialog({ title, body, ok, items }) {
+  // items: what goes away, shown in the "지워지는 것" box; warn: the red warning line under it.
+  // On phones (640px and narrower) the same dialog is drawn as a bottom sheet (teacher.css).
+  // Resolves true only for the confirming button.
+  function confirmDialog({ title, body, ok, items, warn }) {
     const dlg = $('confirm');
     const opener = document.activeElement;
     $('confirm-title').textContent = title;
@@ -67,6 +69,8 @@
     $('confirm-ok').textContent = ok;
     $('confirm-items').textContent = items || '';
     $('confirm-list').hidden = !items;
+    $('confirm-warn-text').textContent = warn || '';
+    $('confirm-warn').hidden = !warn;
     return new Promise((resolve) => {
       const done = (value) => {
         $('confirm-ok').removeEventListener('click', yes);
@@ -122,12 +126,15 @@
     }, () => { lastFailed = true; }))).then(() => { if (token === loadToken && !$('view-list').hidden) renderList(); });
   }
 
-  function tile({ label, value, caption, warn, link }) {
+  // short/capShort: the wording phones show (640px and narrower), so a 2x2 tile stays two lines.
+  const twoWay = (long, short) => (short && short !== long
+    ? [h('span', { class: 't-long' }, long), h('span', { class: 't-short' }, short)] : [long]);
+  function tile({ label, short, value, caption, capShort, warn, link }) {
     const n = value === null ? (lastFailed ? '—' : '…') : value;
     return h('div', { class: warn ? 't-tile is-warn' : 't-tile' },
-      h('p', { class: 't-tile-label' }, warn ? icon('warn', 14) : null, label),
+      h('p', { class: 't-tile-label' }, warn ? icon('warn', 14) : null, ...twoWay(label, short)),
       h('p', { class: 't-tile-value' }, h('b', {}, n), h('span', {}, '명')),
-      h('p', { class: 't-tile-cap' }, caption),
+      h('p', { class: 't-tile-cap' }, ...twoWay(caption, capShort)),
       link || null);
   }
 
@@ -144,17 +151,19 @@
     };
     $('tiles').replaceChildren(
       tile({ label: '등록 아이', value: t.total, caption: groupsText }),
-      tile({ label: '이번 주 측정한 아이', value: t.measuredThisWeek, caption: fmtWeekStart(t.weekStart) }),
+      tile({ label: '이번 주 측정한 아이', short: '이번 주 측정', value: t.measuredThisWeek, caption: fmtWeekStart(t.weekStart) }),
       tile({
-        label: '동의 기록이 필요한 아이', value: needN, warn: needN > 0,
+        label: '동의 기록이 필요한 아이', short: '동의 기록 필요', value: needN, warn: needN > 0,
         caption: needN ? '동의일을 적어야 측정할 수 있어요' : '모든 아이의 동의가 기록돼 있어요',
+        capShort: needN ? '동의일을 적어야 측정해요' : '모두 기록돼 있어요',
         link: needN ? seeLink(needN, list.missingOnly, () => {
           list.missingOnly = !list.missingOnly; $('missing-only').checked = list.missingOnly; list.page = 0; renderList();
         }) : null,
       }),
       tile({
-        label: '오래 측정 안 한 아이', value: staleN, warn: Boolean(staleN),
+        label: '오래 측정 안 한 아이', short: '오래 측정 안 함', value: staleN, warn: Boolean(staleN),
         caption: lastFailed ? '측정 기록을 다 불러오지 못했어요' : '30일 넘게 측정이 없거나 아직 측정 전',
+        capShort: lastFailed ? '기록을 다 불러오지 못했어요' : '30일 넘게 측정 없음',
         link: staleN ? seeLink(staleN, list.staleOnly, () => { list.staleOnly = !list.staleOnly; list.page = 0; renderList(); }) : null,
       }));
     return t;
@@ -177,31 +186,40 @@
       const old = isStale(sum.startedAt, now);
       cell.replaceChildren(
         h('div', { class: 't-recent-line' }, h('span', { class: 't-recent-date' }, fmtKst(sum.startedAt, false)), h('span', { class: 't-ago' }, agoLabel(sum.startedAt, now))),
-        h('div', { class: 't-recent-line' }, old ? tag('warn', '오래됨') : stateTag(sum.state), h('span', {}, sum.text)));
+        h('div', { class: 't-recent-line' }, old ? tag('warn', '오래됨') : stateTag(sum.state), keyFirst(sum.text)));
     }, () => cell.replaceChildren(h('span', { class: 'cd-muted-2' }, '불러오지 못했어요')));
   }
 
+  // "분당 86어절 · 14/14줄 · …": the first part is the key number (bold on the phone cards).
+  function keyFirst(text) {
+    const cut = text.indexOf(' · ');
+    if (cut < 0) return h('span', { class: 't-recent-sum' }, h('span', { class: 't-key' }, text));
+    return h('span', { class: 't-recent-sum' }, h('span', { class: 't-key' }, text.slice(0, cut)), text.slice(cut));
+  }
+
+  // One child = one table row; on phones (640px and narrower) teacher.css draws the same row as a
+  // card (cells keep their roles; data-l gives a cell its label there).
   function childRow(child) {
-    const recent = h('td', { class: 'cell-recent' });
+    const recent = h('td', { class: 'cell-recent', role: 'cell', 'data-l': child.consentDate ? '최근 측정' : null });
     recentCell(child, recent);
-    const consent = h('td', { class: 'cell-consent' }, consentChip(child));
+    const consent = h('td', { class: 'cell-consent', role: 'cell' }, consentChip(child));
     if (!child.consentDate) {
-      const enter = btn('is-soft', '동의일 입력', { 'aria-label': `${child.code} 동의일 입력` });
+      const enter = btn('is-soft t-consent-enter', '동의일 입력', { 'aria-label': `${child.code} 동의일 입력` });
       enter.addEventListener('click', () => openChild(child.id, { focusConsent: true }));
       consent.append(enter);
     }
     const view = btn('', '열기', { 'aria-label': `${child.code} 열기` });
     view.addEventListener('click', () => openChild(child.id));
-    const del = btn('is-text danger', '삭제', { 'aria-label': `${child.code} 삭제` });
+    const del = btn('is-text danger t-del', '삭제', { 'aria-label': `${child.code} 삭제` });
     del.addEventListener('click', () => deleteChild(child));
     const band = GRADE_LABEL[child.gradeBand] || child.gradeBand;
-    return h('tr', { class: child.consentDate ? null : 'row-warn' },
-      h('th', { scope: 'row', class: 'cell-code' }, h('span', { class: 'cd-who' }, child.code), h('span', { class: 't-inline-initials' }, child.initials)),
-      h('td', { class: 'cell-initials col-wide' }, child.initials),
-      h('td', { class: 'cell-band' }, band, h('span', { class: child.group ? 't-inline-group' : 't-inline-group cd-muted-2' }, child.group || '그룹 없음')),
-      h('td', { class: child.group ? 'col-wide' : 'col-wide cd-muted-2' }, child.group || '그룹 없음'),
+    return h('tr', { class: child.consentDate ? 'child-row' : 'child-row row-warn', role: 'row' },
+      h('th', { scope: 'row', role: 'rowheader', class: 'cell-code' }, h('span', { class: 'cd-who' }, child.code), h('span', { class: 't-inline-initials' }, child.initials)),
+      h('td', { class: 'cell-initials col-wide', role: 'cell' }, child.initials),
+      h('td', { class: 'cell-band', role: 'cell' }, band, h('span', { class: child.group ? 't-inline-group' : 't-inline-group cd-muted-2' }, child.group || '그룹 없음')),
+      h('td', { class: child.group ? 'col-wide' : 'col-wide cd-muted-2', role: 'cell' }, child.group || '그룹 없음'),
       consent, recent,
-      h('td', {}, h('div', { class: 'cell-actions' }, view, del)));
+      h('td', { class: 'cell-act', role: 'cell' }, h('div', { class: 'cell-actions' }, view, del)));
   }
 
   async function deleteChild(child) {
@@ -210,8 +228,9 @@
     const what = count === null ? '모든 측정 기록과' : `측정 기록 ${count}건과`;
     const ok = await confirmDialog({
       title: `${child.code} 아이를 삭제할까요?`,
-      body: `이 아이(${child.code} · ${child.initials})의 ${what} 보호자 보고서 링크가 모두 영구 삭제되며 되돌릴 수 없어요.`,
+      body: `이 아이(${child.code} · ${child.initials})의 ${what} 보호자 보고서 링크가 모두 지워져요.`,
       items: `${count === null ? '측정 기록 전부' : `측정 기록 ${count}건`} · 보고서 링크 전부 · 메모`,
+      warn: '영구 삭제예요. 지운 뒤에는 되돌릴 수 없고, 이미 보낸 보고서 링크도 열리지 않아요.',
       ok: '삭제',
     });
     if (!ok) return;
@@ -281,8 +300,8 @@
   }
 
   function renderLoadingRows() {
-    $('children').replaceChildren(...Array.from({ length: 5 }, () => h('tr', { class: 'row-skeleton', 'aria-hidden': 'true' },
-      ...Array.from({ length: 7 }, (_, k) => h('td', { class: k === 1 || k === 3 ? 'col-wide' : null }, h('span', { class: 'skeleton-line' }))))));
+    $('children').replaceChildren(...Array.from({ length: 5 }, () => h('tr', { class: 'row-skeleton', role: 'row', 'aria-hidden': 'true' },
+      ...Array.from({ length: 7 }, (_, k) => h('td', { class: k === 1 || k === 3 ? 'col-wide' : null, role: 'cell' }, h('span', { class: 'skeleton-line' }))))));
     $('tiles').replaceChildren(h('div', { class: 't-tile' }, h('span', { class: 'skeleton-line w60' })));
     $('page-caption').textContent = '불러오는 중…';
     $('prev').disabled = true;
@@ -306,6 +325,8 @@
     else location.hash = `child/${id}`;
   }
   let detailOpts = {};
+  let detailResize = null; // the child detail's reaction to a viewport change (600px rule, chart size)
+  window.addEventListener('resize', () => { if (detailResize && !$('view-detail').hidden) detailResize(); });
   let detailCtx = null; // passage titles and the share-panel opener of the child on screen
   let detailToken = 0;
 
@@ -345,7 +366,7 @@
   }
 
   function consentEditor(child, focus) {
-    const box = h('div', { class: 't-info-edit' });
+    const box = h('div', { class: 't-info-edit t-consent-edit' });
     const dateInput = () => h('input', { type: 'date', class: 'cd-input t-date', value: child.consentDate || '', 'aria-label': '보호자 서면 동의일' });
     const save = async (v) => {
       if (!v) return showMsg('동의일을 입력해 주세요.');
@@ -576,7 +597,7 @@
   // Reliable records only make the line; 참고용 records keep their date slot and say "참고용".
   function trendChart(points) {
     if (!points.length) return h('p', { class: 't-share-none' }, '기준 지문 기록이 아직 없어요. 기준 지문을 읽으면 여기에 추이가 보여요.');
-    const p = trendPlot(points);
+    const p = trendPlot(points, trendSize(window.innerWidth));
     const md = (ms) => fmtKst(ms, false).slice(5);
     const label = p.reliableCount
       ? `분당 읽은 어절 수 추이: 신뢰 기록 ${p.reliableCount}건, 처음 ${p.first}에서 최근 ${p.last}. 참고용 ${p.referenceCount}건은 수치 없음.`
@@ -669,6 +690,8 @@
     const titles = new Map(passages.map((p) => [p.id, p.title]));
 
     // The chart sits in its own holder so a reanalysis can redraw it from the server's trend.
+    let trendNow = trend;
+    let chartW = trendSize(window.innerWidth).width;
     const chartBox = h('div', { class: 't-chart-box' }, trendChart(trend));
     const trendView = trendPanel(chartBox, trend);
     // Two reanalyses close together can answer out of order: only the latest request redraws.
@@ -678,6 +701,7 @@
       try {
         const fresh = await api.get(`/api/children/${child.id}/trend`);
         if (ticket !== trendTicket) return;
+        trendNow = fresh;
         chartBox.replaceChildren(trendChart(fresh));
         trendView.fill(fresh);
       } catch (err) { if (ticket === trendTicket) fail(err); }
@@ -698,9 +722,17 @@
     const band = GRADE_LABEL[child.gradeBand] || child.gradeBand;
 
     const note = h('span', { id: 'consent-note', class: 't-help' }, '보호자 서면 동의일을 먼저 적어야 측정할 수 있어요.');
-    const start = child.consentDate
-      ? h('a', { class: 'cd-btn is-primary lg', href: `/read.html?child=${child.id}` }, icon('eye', 16), '측정 시작')
-      : h('button', { type: 'button', class: 'cd-btn is-primary lg', disabled: true, 'aria-describedby': note.id }, icon('eye', 16), '측정 시작');
+    // Phones (under 600px wide, screen-size.js): 측정 시작 stays off and a blue note says why.
+    const phoneNote = h('div', { class: 'cd-msg t-phone-note', id: 'phone-note' }, icon('info', 15),
+      h('span', {}, '측정은 태블릿이나 노트북(화면 폭 600px 이상)에서 해요. 휴대폰에서는 기록 보기와 보호자 링크 보내기를 할 수 있어요.'));
+    const makeStart = (canHere) => {
+      if (child.consentDate && canHere) return h('a', { class: 'cd-btn is-primary lg t-start-btn', href: `/read.html?child=${child.id}` }, icon('eye', 16), '측정 시작');
+      const why = [child.consentDate ? null : note.id, canHere ? null : phoneNote.id].filter(Boolean).join(' ');
+      return h('button', { type: 'button', class: 'cd-btn is-primary lg t-start-btn', disabled: true, 'aria-describedby': why }, icon('eye', 16), '측정 시작');
+    };
+    let canHere = screenSize.canMeasureAt(window.innerWidth);
+    let start = makeStart(canHere);
+    phoneNote.hidden = canHere;
     const back = h('a', { class: 't-back', href: '#' }, icon('back', 16), '아이 목록');
     const del = btn('is-danger lg', '아이 삭제');
     del.addEventListener('click', () => deleteChild(child));
@@ -725,7 +757,8 @@
       back,
       h('div', { class: 't-detail-head' },
         h('div', {}, h('h1', { class: 't-child-title' }, child.code, h('span', { class: 't-child-initials' }, child.initials)), h('p', { class: 'dh-ph-sub' }, sub)),
-        h('div', { class: 'dh-ph-actions' }, del, start)),
+        phoneNote,
+        h('div', { class: 'dh-ph-actions t-detail-actions' }, del, start)),
       child.consentDate ? null : h('div', { class: 'cd-note t-banner' }, icon('warn', 15),
         h('div', {}, h('strong', {}, '보호자 서면 동의일이 없어 측정할 수 없어요. '),
           h('span', {}, '종이 동의서를 받은 날짜를 아래 "보호자 서면 동의"에 적으면 "측정 시작"을 누를 수 있어요. 지난 기록은 그대로 볼 수 있어요. '), note)),
@@ -736,6 +769,19 @@
           h('div', { class: 'cd-msg' }, icon('info', 15),
             h('span', {}, '보호자 보고서에도 ‘선별 지표이며 진단이 아닙니다’가 함께 나가요. 수치만 보고 결론 내리지 않도록 상담 때 같이 설명해 주세요.'))))].filter(Boolean));
     back.addEventListener('click', (e) => { e.preventDefault(); location.hash = ''; });
+    // Turning the device or resizing the window: the 600px rule and the chart size decide again.
+    detailResize = () => {
+      const can = screenSize.canMeasureAt(window.innerWidth);
+      if (can !== canHere) {
+        canHere = can;
+        const fresh = makeStart(can);
+        start.replaceWith(fresh);
+        start = fresh;
+        phoneNote.hidden = can;
+      }
+      const w = trendSize(window.innerWidth).width;
+      if (w !== chartW) { chartW = w; chartBox.replaceChildren(trendChart(trendNow)); }
+    };
     siteHeader.setCrumb(child.code);
     share.select();
     if (tab === 'share') ctx.showShare(null);
@@ -750,7 +796,7 @@
   }
 
   async function renderTeachers() {
-    $('teachers').replaceChildren(h('tr', {}, h('td', { colspan: 6 }, h('span', { class: 'skeleton-line w60' }))));
+    $('teachers').replaceChildren(h('tr', { role: 'row' }, h('td', { colspan: 6, role: 'cell' }, h('span', { class: 'skeleton-line w60' }))));
     try { await loadTeachers(); } catch (err) { return fail(err); }
     const active = teachers.filter((t) => !t.disabled).length;
     $('teachers-status').replaceChildren(chip('ok', `활성 ${active}명`), chip(null, `비활성 ${teachers.length - active}명`));
@@ -759,16 +805,17 @@
       let action;
       if (self && !t.disabled) action = h('span', { class: 'cd-muted-2' }, '본인 계정은 바꿀 수 없어요');
       else {
-        action = btn(t.disabled ? '' : 'is-danger', t.disabled ? '다시 활성화' : '비활성화', { 'aria-label': `${accountLabel(t)} ${t.disabled ? '다시 활성화' : '비활성화'}` });
+        action = btn(t.disabled ? 't-reenable' : 'is-danger', t.disabled ? '다시 활성화' : '비활성화', { 'aria-label': `${accountLabel(t)} ${t.disabled ? '다시 활성화' : '비활성화'}` });
         action.addEventListener('click', () => toggleTeacher(t));
       }
-      return h('tr', { class: t.disabled ? 'row-dim' : null },
-        h('th', { scope: 'row', class: 't-account' }, accountLabel(t), self ? ' (나)' : null),
-        h('td', {}, tag(t.role === 'admin' ? 'info' : null, ROLE_LABEL[t.role] || t.role)),
-        h('td', {}, t.disabled ? chip(null, '비활성') : chip('ok', '활성')),
-        h('td', {}, `${t.childCount}명`),
-        h('td', { class: 'nowrap' }, t.lastLoginAt ? fmtKst(t.lastLoginAt) : '—'),
-        h('td', {}, action));
+      // On phones the row is drawn as an account card (teacher.css); data-l labels its cells there.
+      return h('tr', { class: t.disabled ? 'row-dim' : null, role: 'row' },
+        h('th', { scope: 'row', role: 'rowheader', class: 't-account' }, accountLabel(t), self ? ' (나)' : null),
+        h('td', { class: 'c-role', role: 'cell' }, tag(t.role === 'admin' ? 'info' : null, ROLE_LABEL[t.role] || t.role)),
+        h('td', { class: 'c-state', role: 'cell' }, t.disabled ? chip(null, '비활성') : chip('ok', '활성')),
+        h('td', { class: 'c-kids', role: 'cell', 'data-l': '맡은 아이' }, `${t.childCount}명`),
+        h('td', { class: 'nowrap c-login', role: 'cell', 'data-l': '마지막 로그인' }, t.lastLoginAt ? fmtKst(t.lastLoginAt) : '—'),
+        h('td', { class: self && !t.disabled ? 'c-act is-self' : 'c-act', role: 'cell' }, action));
     }));
   }
 
@@ -817,11 +864,14 @@
     const shown = filterAudit(audit.rows, f);
     const pg = paginate(shown, audit.page, AUDIT_PAGE);
     audit.page = pg.page;
-    $('audit').replaceChildren(...pg.items.map((r) => h('tr', {},
-      h('td', { class: 'nowrap' }, fmtKst(r.at)),
-      h('td', { class: 't-account' }, r.actorUserId === null ? '시스템' : accountLabel(teachers.find((t) => t.id === r.actorUserId))),
-      h('td', {}, tag(ACTION_TONE[r.action] || null, actionLabel(r.action))),
-      h('td', {}, auditTarget(r.target), r.detail ? h('span', { class: 'cd-muted-2' }, ` · ${auditDetail(r.detail)}`) : null))));
+    // On phones each row becomes a three-line entry of one list (teacher.css).
+    $('audit').replaceChildren(...pg.items.map((r) => h('tr', { role: 'row' },
+      h('td', { class: 'nowrap a-at', role: 'cell' }, fmtKst(r.at)),
+      h('td', { class: 't-account a-who', role: 'cell' }, r.actorUserId === null ? '시스템' : accountLabel(teachers.find((t) => t.id === r.actorUserId))),
+      h('td', { class: 'a-what', role: 'cell' }, tag(ACTION_TONE[r.action] || null, actionLabel(r.action))),
+      h('td', { class: 'a-target', role: 'cell', 'data-l': '대상' }, auditTarget(r.target), r.detail ? h('span', { class: 'cd-muted-2' }, ` · ${auditDetail(r.detail)}`) : null))));
+    const optText = (id) => { const sel = $(id); return sel.value ? sel.options[sel.selectedIndex].textContent : ''; };
+    $('audit-filter-sum').textContent = auditFilterSummary(f, { actorText: optText('f-actor'), actionText: optText('f-action') });
     $('audit-empty').hidden = shown.length > 0;
     $('audit-table').hidden = shown.length === 0;
     $('audit-caption').textContent = `${pageCaption(pg, '건')} · 시각은 한국 표준시`;
@@ -830,7 +880,7 @@
   }
 
   async function renderAudit() {
-    $('audit').replaceChildren(h('tr', {}, h('td', { colspan: 4 }, h('span', { class: 'skeleton-line w60' }))));
+    $('audit').replaceChildren(h('tr', { role: 'row' }, h('td', { colspan: 4, role: 'cell' }, h('span', { class: 'skeleton-line w60' }))));
     try {
       [audit.rows] = await Promise.all([api.get('/api/admin/audit?limit=500'), loadTeachers()]);
     } catch (err) { return fail(err); }
@@ -959,6 +1009,43 @@
     audit.page = 0;
     renderAuditRows();
   });
+  // Phones: the four filters open as a bottom sheet from "바꾸기" (Esc / 적용 / the scrim close it,
+  // focus returns to 바꾸기). Wider screens show the filters in place and never open the sheet.
+  const sheet = $('audit-filters');
+  const sheetOpen = () => sheet.classList.contains('is-sheet');
+  function setSheet(open) {
+    if (open === sheetOpen()) return;
+    sheet.classList.toggle('is-sheet', open);
+    $('audit-scrim').hidden = !open;
+    $('audit-filter-open').setAttribute('aria-expanded', open ? 'true' : 'false');
+    document.body.classList.toggle('dh-m-locked', open);
+    if (open) {
+      sheet.setAttribute('role', 'dialog');
+      sheet.setAttribute('aria-modal', 'true');
+      $('f-actor').focus();
+    } else {
+      sheet.removeAttribute('role');
+      sheet.removeAttribute('aria-modal');
+      $('audit-filter-open').focus();
+    }
+  }
+  $('audit-filter-open').addEventListener('click', () => setSheet(true));
+  $('f-apply').addEventListener('click', () => setSheet(false));
+  $('audit-scrim').addEventListener('click', () => setSheet(false));
+  sheet.addEventListener('keydown', (e) => {
+    if (!sheetOpen()) return;
+    if (e.key === 'Escape') { e.preventDefault(); setSheet(false); return; }
+    if (e.key !== 'Tab') return;
+    const items = [...sheet.querySelectorAll('select, input, button')].filter((x) => x.offsetParent !== null);
+    const next = siteHeader.nextFocusIndex(items.length, items.indexOf(document.activeElement), e.shiftKey);
+    if (next >= 0) { e.preventDefault(); items[next].focus(); }
+  });
+  if (window.matchMedia) {
+    const wide = window.matchMedia(`(min-width: ${PHONE_MAX_W + 1}px)`);
+    if (wide.addEventListener) wide.addEventListener('change', () => { if (wide.matches && sheetOpen()) setSheet(false); });
+  }
+  window.addEventListener('hashchange', () => { if (sheetOpen()) setSheet(false); });
+
   $('audit-prev').addEventListener('click', () => { audit.page -= 1; renderAuditRows(); });
   $('audit-next').addEventListener('click', () => { audit.page += 1; renderAuditRows(); });
 

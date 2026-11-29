@@ -9,7 +9,7 @@
     startPractice, PRACTICE_TEXT, CALIBRATION_SECONDS, safeMargins, watchGeometry, geometryOf,
   } = window.ReadingApp;
   const $ = (id) => document.getElementById(id);
-  const SCREENS = ['s-loading', 's-error', 's-consent', 's-setup', 's-ready', 's-sending', 's-fail', 's-finish'];
+  const SCREENS = ['s-loading', 's-error', 's-consent', 's-setup', 's-small', 's-ready', 's-sending', 's-fail', 's-finish'];
   const DONE_BAR_PX = 64; // keep the passage clear of the "다음"/"다 읽었어요" button (fixed, bottom-right)
   const TAP_GUARD_MS = 500; // clicks this soon after a screen/page change are ignored (double tap)
   const DONE_MIN_SHOWN_MS = 1000; // 다 읽었어요 only works once the last page has been shown this long
@@ -195,6 +195,8 @@
     geometry = watchGeometry(window); // baseline: the geometry the passage is planned for
     plan = fillMode ? planText(passage.text) : null;
     if (fillMode ? !plan.ok : !renderPassage()) {
+      // A phone (also when turned sideways) cannot be fixed by turning it: say so (screen-size.js).
+      if (window.ReadingApp.screenSize.phoneRefusal({ viewportW: window.innerWidth, screenW: window.screen.width, screenH: window.screen.height })) return show('s-small');
       show('s-setup');
       return setupError('화면이 작아 지문이 다 들어오지 않습니다. 기기를 가로로 돌려 보거나 더 큰 화면에서 측정해 주세요.');
     }

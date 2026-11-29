@@ -146,6 +146,28 @@
     </section>
   </section>
 
+  <!-- Phones: the check needs a screen at least 600px wide (screen-size.js); nothing is started. -->
+  <section id="s-small" class="m-small" hidden>
+    <div class="cd-empty m-small-card">
+      <span class="m-small-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="13" height="9" rx="1.5"/><path d="M1.5 17.5h12"/><rect x="15.5" y="9" width="7" height="11" rx="1.5"/><path d="M19 17.2v.3"/></svg>
+      </span>
+      <h1 class="cd-empty-title">정확도 점검은 큰 화면에서 해요</h1>
+      <p class="m-small-text">점검은 화면 폭이 600px 이상인 태블릿이나 노트북에서만 할 수 있어요. 휴대폰 화면(지금 <span id="small-width"></span>px)에서는 눈 위치를 충분히 정확하게 잴 수 없어요.</p>
+      <div class="m-small-how">
+        <p class="m-small-how-title">이렇게 해 보세요</p>
+        <ol>
+          <li>태블릿이나 노트북에서 다힘 사이트에 들어가요.</li>
+          <li>학습관리 › 읽기 시선 기록 › 정확도 점검을 눌러요.</li>
+        </ol>
+      </div>
+      <a class="cd-btn is-primary m-small-main" href="/children.html"><span data-icon="back" aria-hidden="true"></span>아이 목록으로 돌아가기</a>
+      <button id="small-copy" type="button" class="cd-btn m-small-copy"><span data-icon="copy" aria-hidden="true"></span>이 주소 복사</button>
+      <p id="small-copy-msg" class="m-small-msg" role="status"></p>
+    </div>
+    <p class="cd-msg"><span data-icon="info" aria-hidden="true"></span><span>아이 목록·상세, 보호자 링크 보내기는 휴대폰에서도 할 수 있어요.</span></p>
+  </section>
+
   <section id="s-result" hidden>
     <div class="result-head">
       <h1>점검 결과</h1>
@@ -202,6 +224,7 @@
 <script src="/js/dom.js"></script>
 <script src="/js/api.js"></script>
 <script src="/js/site-header.js"></script>
+<script src="/js/screen-size.js"></script>
 <script src="/js/calibrate.js"></script>
 <script src="/js/capture.js"></script>
 <script src="/js/measure-math.js"></script>
