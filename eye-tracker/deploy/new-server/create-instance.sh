@@ -3,7 +3,7 @@
 # existing server, with your NEW ssh public key and the first-boot setup from cloud-init.yaml.
 # Usage:  REF=<commit sha> INST=<existing instance ocid> PUBKEY='ssh-ed25519 AAAA... name' ./create-instance.sh
 set -e
-: "${INST:?set INST to the existing server's instance OCID}"
+: "${INST:?set INST to the existing server instance OCID}"
 : "${PUBKEY:?set PUBKEY to your ssh public key line}"
 # REF = the exact commit the new server will run (a full 40-character SHA is safest; a branch name also works).
 REF="${REF:-ccr-d047b660-c42kqg}"
