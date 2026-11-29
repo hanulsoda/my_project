@@ -11,6 +11,7 @@ const { createAdminRouter } = require('./routes/admin');
 const { createPasswordResetRouter } = require('./routes/password-reset');
 const { createSsoRouter } = require('./routes/sso');
 const { createPassageSuggestionsRouter } = require('./routes/passage-suggestions');
+const { createCalibrationRouter } = require('./routes/calibration');
 const { inBand } = require('./passages');
 
 // The legacy password flows. Unless ALLOW_PASSWORD_LOGIN=1 they answer 404 before any guard runs
@@ -72,15 +73,18 @@ function createApp({ db, now = Date.now, config = loadConfig(process.env) }) {
   app.use(createSsoRouter({ db, now, config: cfg, auth }));
 
   // Guards sit on prefixes so routes added by later tasks are protected from the start.
-  // A student session passes exactly two of them: its own child's upload and unread-passage
-  // suggestions, and the passages of its own grade band (the list, or one passage by id).
+  // A student session passes exactly two of them: its own child's upload, unread-passage
+  // suggestions and latest passed calibration profile, and the passages of its own grade band
+  // (the list, or one passage by id).
   // Every other /api route refuses it (requireTeacher/requireAdmin).
   app.use('/api/admin', auth.requireAdmin);
   app.use('/api/children', auth.requireTeacherOrStudent((req, student) => {
     const up = /^\/([1-9]\d{0,14})\/sessions\/?$/.exec(req.path);
     if (req.method === 'POST' && up !== null) return Number(up[1]) === student.childId;
     const sug = /^\/([1-9]\d{0,14})\/passage-suggestions\/?$/.exec(req.path);
-    return req.method === 'GET' && sug !== null && Number(sug[1]) === student.childId;
+    if (req.method === 'GET' && sug !== null) return Number(sug[1]) === student.childId;
+    const cal = /^\/([1-9]\d{0,14})\/calibration-profile\/?$/.exec(req.path);
+    return req.method === 'GET' && cal !== null && Number(cal[1]) === student.childId;
   }));
   app.use('/api/passages', auth.requireTeacherOrStudent((req, student) => {
     if (req.method !== 'GET') return false;
@@ -94,6 +98,7 @@ function createApp({ db, now = Date.now, config = loadConfig(process.env) }) {
   // mounted before the global 1mb one (which would reject it). Only this path gets the larger limit.
   app.use('/api/children/:id/sessions', childSessions);
   app.use('/api/children/:id/passage-suggestions', createPassageSuggestionsRouter({ db }));
+  app.use('/api/children/:id/calibration-profile', createCalibrationRouter({ db, now }));
   app.use(express.json({ limit: '1mb' }));
 
   app.use('/api/admin', createAdminRouter({ db, now, config: cfg }));

@@ -15,6 +15,8 @@ const LINK_REFUSED = { error: '이 학생 번호로는 등록할 수 없습니�
 const EXPORT_HEADER = [
   'code', 'initials', 'gradeBand', 'group', 'consentDate', 'sessionCount', 'lastSessionAt',
   'lastWpm', 'lastLinesRead', 'lastTotalLines', 'lastReliable',
+  // The latest 보정 확인 result (numbers only): error px, vertical error px, passed 1/0, attempts.
+  'calibErrPx', 'calibVErrPx', 'calibPassed', 'calibAttempts',
 ];
 
 function isValidIsoDate(s) {
@@ -114,7 +116,9 @@ function createChildrenRouter({ db, now }) {
               (SELECT COUNT(*) FROM read_sessions s WHERE s.child_id = c.id) AS session_count,
               (SELECT MAX(s.started_at) FROM read_sessions s WHERE s.child_id = c.id) AS last_at,
               (SELECT s.metrics_json FROM read_sessions s WHERE s.child_id = c.id AND s.kind = 'reference'
-               ORDER BY s.started_at DESC, s.id DESC LIMIT 1) AS ref_metrics
+               ORDER BY s.started_at DESC, s.id DESC LIMIT 1) AS ref_metrics,
+              (SELECT s.calibration_json FROM read_sessions s WHERE s.child_id = c.id AND s.calibration_json IS NOT NULL
+               ORDER BY s.started_at DESC, s.id DESC LIMIT 1) AS calib
        FROM children c WHERE (c.teacher_id = ? OR ? = 1) ORDER BY c.id`,
     ),
     update: db.prepare(
@@ -152,6 +156,8 @@ function createChildrenRouter({ db, now }) {
       const m = r.ref_metrics === null ? null : JSON.parse(r.ref_metrics);
       const reliable = m === null ? null : !isReferenceOnly(m);
       const figure = (v) => (reliable && Number.isFinite(v) ? v : null);
+      const cal = r.calib === null ? null : JSON.parse(r.calib);
+      const num = (v) => (cal && Number.isFinite(v) ? v : null);
       return [
         r.code, r.initials, r.grade_band, r.group_name, r.consent_date, r.session_count,
         r.last_at === null ? null : new Date(r.last_at).toISOString(),
@@ -159,6 +165,7 @@ function createChildrenRouter({ db, now }) {
         m === null ? null : figure(m.linesRead),
         m === null ? null : figure(m.totalLines),
         reliable,
+        num(cal?.errPx), num(cal?.vErrPx), cal ? (cal.passed === true ? 1 : 0) : null, num(cal?.attempts),
       ];
     });
     const day = new Date(now()).toISOString().slice(0, 10).replaceAll('-', '');

@@ -5,7 +5,8 @@ const assert = require('node:assert/strict');
 const { csvCell, toCsv } = require('../server/csv');
 
 const HEADER = ['code', 'initials', 'gradeBand', 'group', 'consentDate', 'sessionCount', 'lastSessionAt',
-  'lastWpm', 'lastLinesRead', 'lastTotalLines', 'lastReliable'];
+  'lastWpm', 'lastLinesRead', 'lastTotalLines', 'lastReliable',
+  'calibErrPx', 'calibVErrPx', 'calibPassed', 'calibAttempts'];
 
 function call(srv, method, path, cookie, body) {
   return fetch(srv.url + path, {
@@ -149,12 +150,12 @@ test('GET /api/children/export.csv', async (t) => {
     assert.deepEqual(rows[0], HEADER);
     const byCode = Object.fromEntries(rows.slice(1).map((r) => [r[0], r]));
     const iso = (ms) => new Date(ms).toISOString();
-    assert.deepEqual(byCode['A-1'], ['A-1', 'KJ', 'elementary', '월요반', '2026-03-02', '3', iso(t0 + 2 * DAY), '83', '5', '6', 'true']);
-    assert.deepEqual(byCode['A-2'], ['A-2', 'LS', 'elementary', '', '2026-03-03', '1', iso(t0), '', '', '', 'false']);
-    assert.deepEqual(byCode['A-3'], ['A-3', 'PH', 'elementary', '', '', '0', '', '', '', '', '']);
-    assert.deepEqual(byCode['A-4'], ['A-4', 'W4', 'elementary', '', '', '1', iso(t0), '71', '', '', 'true']);
-    assert.deepEqual(byCode['A-5'], ['A-5', 'W5', 'elementary', '', '', '1', iso(t0), '', '', '', 'false']);
-    assert.deepEqual(byCode['A-6'], ['A-6', 'N6', 'elementary', '', '', '1', iso(t0 + 5 * DAY), '', '', '', '']);
+    assert.deepEqual(byCode['A-1'], ['A-1', 'KJ', 'elementary', '월요반', '2026-03-02', '3', iso(t0 + 2 * DAY), '83', '5', '6', 'true', '', '', '', '']);
+    assert.deepEqual(byCode['A-2'], ['A-2', 'LS', 'elementary', '', '2026-03-03', '1', iso(t0), '', '', '', 'false', '', '', '', '']);
+    assert.deepEqual(byCode['A-3'], ['A-3', 'PH', 'elementary', '', '', '0', '', '', '', '', '', '', '', '', '']);
+    assert.deepEqual(byCode['A-4'], ['A-4', 'W4', 'elementary', '', '', '1', iso(t0), '71', '', '', 'true', '', '', '', '']);
+    assert.deepEqual(byCode['A-5'], ['A-5', 'W5', 'elementary', '', '', '1', iso(t0), '', '', '', 'false', '', '', '', '']);
+    assert.deepEqual(byCode['A-6'], ['A-6', 'N6', 'elementary', '', '', '1', iso(t0 + 5 * DAY), '', '', '', '', '', '', '', '']);
     assert.equal(rows.length, 1 + 10, 'header plus this teacher\'s ten children');
     assert.ok(rows.every((r) => r.length === HEADER.length));
   });
@@ -186,7 +187,7 @@ test('GET /api/children/export.csv', async (t) => {
     assert.doesNotMatch(text, /B-SECRET|B-GROUP|ZZ/);
     const own = parseCsv((await body(cookieB)).slice(1));
     assert.deepEqual(own.slice(1).map((r) => r[0]), ['B-SECRET']);
-    assert.deepEqual(own[1].slice(7), ['77', '5', '6', 'true']);
+    assert.deepEqual(own[1].slice(7), ['77', '5', '6', 'true', '', '', '', '']);
     const admin = parseCsv((await body(adminCookie)).slice(1));
     assert.deepEqual(admin[0], HEADER);
     assert.ok(admin.some((r) => r[0] === 'B-SECRET') && admin.some((r) => r[0] === 'A-1'), 'the director sees all (docs/sso.md)');

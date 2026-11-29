@@ -16,6 +16,38 @@ const isObj = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isPage = (v) => Number.isInteger(v) && v >= 0 && v <= MAX_PAGE;
 const parseId = (raw) => (/^\d{1,15}$/.test(raw) ? Number(raw) : null);
 
+// 보정 확인 result sent with an upload (read.js, calib-check.js calibrationRecord). Numbers only:
+// no picture, landmark or eye patch can be carried. Never trusted: anything malformed makes the
+// whole field null (ignored) and the reading itself is still stored. checkedAt outside the last
+// day (or more than 5 minutes ahead) is replaced by the server time.
+const CALIB_MAX_PX = 2000;
+const CALIB_MAX_ATTEMPTS = 9;
+const CALIB_MAX_SCREEN = 20000;
+const SIZE_MODES = ['fill', 'base'];
+function validateCalibration(c, nowMs) {
+  if (!isObj(c)) return null;
+  const px = (v) => isNum(v) && v >= 0 && v <= CALIB_MAX_PX;
+  if (!px(c.errPx) || !px(c.vErrPx)) return null;
+  if (c.hErrPx !== undefined && c.hErrPx !== null && !px(c.hErrPx)) return null;
+  if (typeof c.passed !== 'boolean') return null;
+  if (!Number.isInteger(c.attempts) || c.attempts < 1 || c.attempts > CALIB_MAX_ATTEMPTS) return null;
+  const dim = (v) => isNum(v) && v >= 1 && v <= CALIB_MAX_SCREEN;
+  if (!isObj(c.screen) || !dim(c.screen.w) || !dim(c.screen.h)) return null;
+  if (c.sizeMode !== undefined && c.sizeMode !== null && !SIZE_MODES.includes(c.sizeMode)) return null;
+  const at = isNum(c.checkedAt) && c.checkedAt >= nowMs - 86400000 && c.checkedAt <= nowMs + 300000 ? Math.round(c.checkedAt) : nowMs;
+  return {
+    errPx: Math.round(c.errPx),
+    vErrPx: Math.round(c.vErrPx),
+    hErrPx: px(c.hErrPx) ? Math.round(c.hErrPx) : null,
+    passed: c.passed,
+    attempts: c.attempts,
+    screen: { w: Math.round(c.screen.w), h: Math.round(c.screen.h) },
+    sizeMode: c.sizeMode ?? null,
+    checkedAt: at,
+  };
+}
+const parseCalibration = (json) => (json ? JSON.parse(json) : null);
+
 // Returns {error} for a malformed upload, else the normalised values (only known fields are kept).
 // A passage shown as pages sends `page` (0..MAX_PAGE, default 0) on words and samples: words in
 // page order, every line of a later page after the lines of earlier pages, samples only on pages
@@ -94,11 +126,11 @@ function createSessionsRouters({ db, now }) {
     studentChild: db.prepare('SELECT id, consent_date, teacher_id FROM children WHERE id = ?'),
     insert: db.prepare(
       `INSERT INTO read_sessions
-         (child_id, passage_id, kind, started_at, screen_w, screen_h, words_json, samples_json, metrics_json)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (child_id, passage_id, kind, started_at, screen_w, screen_h, words_json, samples_json, metrics_json, calibration_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ),
     listByChild: db.prepare(
-      'SELECT id, passage_id, kind, started_at, metrics_json, note FROM read_sessions WHERE child_id = ? ORDER BY started_at, id',
+      'SELECT id, passage_id, kind, started_at, metrics_json, note, calibration_json FROM read_sessions WHERE child_id = ? ORDER BY started_at, id',
     ),
     get: db.prepare(
       `SELECT s.*, c.teacher_id FROM read_sessions s JOIN children c ON c.id = s.child_id
@@ -141,9 +173,11 @@ function createSessionsRouters({ db, now }) {
     if (v.error) return res.status(v.status ?? 400).json({ error: v.error });
 
     const metrics = computeLineMetrics(v.samples, v.words, v.screen);
+    const calibration = validateCalibration(req.body.calibration, now());
     const { lastInsertRowid } = q.insert.run(
       req.child.id, v.passage.id, v.passage.kind, now(), v.screen.w, v.screen.h,
       JSON.stringify(v.words), JSON.stringify(v.samples), JSON.stringify(metrics),
+      calibration === null ? null : JSON.stringify(calibration),
     );
     // A student sees no scores anywhere: their upload answers with the new id only.
     if (!req.user) return res.status(201).json({ id: Number(lastInsertRowid) });
@@ -163,6 +197,7 @@ function createSessionsRouters({ db, now }) {
       startedAt: r.started_at,
       metrics: applyQualityRule(JSON.parse(r.metrics_json)),
       note: r.note ?? null,
+      calibration: parseCalibration(r.calibration_json),
     })));
   });
 
@@ -184,6 +219,7 @@ function createSessionsRouters({ db, now }) {
       samples: JSON.parse(r.samples_json),
       metrics: applyQualityRule(JSON.parse(r.metrics_json)),
       note: r.note ?? null,
+      calibration: parseCalibration(r.calibration_json),
     });
   });
 
@@ -222,4 +258,4 @@ function createSessionsRouters({ db, now }) {
   return { childSessions, sessions };
 }
 
-module.exports = { createSessionsRouters };
+module.exports = { createSessionsRouters, validateCalibration };

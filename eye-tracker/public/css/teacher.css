@@ -164,6 +164,9 @@
 .t-note-label { font-size: 12.5px; color: var(--cd-ink-4); }
 .t-note-text { flex: 1 1 200px; color: var(--cd-ink-2); }
 .t-note-row .cd-input { flex: 1 1 240px; width: auto; }
+.t-calib-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: 13.5px; color: var(--cd-ink-2); }
+.t-calib-old { font-size: 12.5px; color: var(--cd-ink-4); }
+.t-calib-reuse { margin-left: auto; }
 .t-records-empty { padding: 24px 0 8px; text-align: center; }
 .t-more-row { display: flex; justify-content: center; padding-top: 16px; border-top: 1px solid var(--cd-line-soft); }
 .analyzing { display: flex; flex-direction: column; gap: 8px; }
@@ -402,6 +405,7 @@
   .t-detail-head { flex-direction: column; align-items: stretch; gap: 12px; }
   .t-detail-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .t-detail-actions .t-start-btn { order: -1; }
+  .t-detail-actions .t-saved-btn { grid-column: 1 / -1; }
   .t-info-item { padding: 14px 16px; gap: 6px; }
   .t-info-edit { flex-wrap: nowrap; justify-content: space-between; }
   .t-info-edit .t-info-text { flex: 1 1 auto; }
@@ -419,6 +423,8 @@
   .t-record-head { display: contents; }
   .t-record-title { order: 1; flex-direction: column; align-items: flex-start; gap: 4px; }
   .t-record > .t-stat-row, .t-record > .cd-note, .t-record > .t-legacy, .t-record > .analyzing { order: 2; }
+  .t-record > .t-calib-row { order: 3; }
+  .t-calib-reuse { margin-left: 0; }
   .t-record > .t-note-row { order: 3; }
   .t-record-actions { order: 4; display: grid; grid-template-columns: 1fr 1fr; }
   .t-record-actions .is-soft { order: -1; }

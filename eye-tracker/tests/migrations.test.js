@@ -206,3 +206,20 @@ test('student sessions go with their child', () => {
   assert.equal(db.prepare('SELECT COUNT(*) AS n FROM student_sessions').get().n, 0);
   db.close();
 });
+
+test('old-schema database gains read_sessions.calibration_json (NULL for old rows), idempotently', () => {
+  withOldDb((file) => {
+    const db = openDb(file);
+    assert.ok(cols(db, 'read_sessions').includes('calibration_json'));
+    assert.equal(db.prepare('SELECT calibration_json FROM read_sessions').get().calibration_json, null);
+    db.prepare("UPDATE read_sessions SET calibration_json = '{\"errPx\":90}'").run();
+    db.close();
+    const again = openDb(file);
+    assert.equal(cols(again, 'read_sessions').filter((c) => c === 'calibration_json').length, 1);
+    assert.equal(again.prepare('SELECT calibration_json FROM read_sessions').get().calibration_json, '{"errPx":90}');
+    again.close();
+  });
+  const fresh = openDb(':memory:');
+  assert.ok(cols(fresh, 'read_sessions').includes('calibration_json'));
+  fresh.close();
+});

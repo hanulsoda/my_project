@@ -10,6 +10,7 @@
     sessionState, sessionStats, latestSummary, groupChips, filterChildren, paginate, pageCaption,
     shareStatus, maskToken, accountLabel, ROLE_LABEL, actionLabel, ACTION_LABEL, filterAudit, fmtKst,
     summaryTiles, lastMeasuredAt, fmtWeekStart, agoLabel, isStale, trendPlot, auditFilterSummary, trendSize, PHONE_MAX_W, screenSize,
+    calibrationSummary, CALIB,
   } = window.ReadingApp;
   const { createSessionsStore, trackLastMeasured } = window.ReadingApp.sessionsStore;
   const $ = (id) => document.getElementById(id);
@@ -442,6 +443,24 @@
     return h('div', { class: 'cd-note' }, icon('warn', 15), h('span', {}, text));
   }
 
+  // 보정 확인 of one record (teacher only): '보정: 오차 약 N px · 합격 · 화면 WxH' and, for a passed
+  // check, '이 값으로 측정' (read.html?profile=<session id>). Older than 90 days: still offered, labelled.
+  const calibStale = (c) => Number.isFinite(c.checkedAt) && Date.now() - c.checkedAt > CALIB.PROFILE_STALE_DAYS * 86400000;
+  function calibRow(s, ctx) {
+    const text = calibrationSummary(s.calibration);
+    if (!text) return null;
+    const c = s.calibration;
+    const reuse = c.passed
+      ? (ctx.canMeasure()
+        ? h('a', { class: 'cd-btn is-soft t-calib-reuse', href: `/read.html?child=${ctx.childId}&profile=${s.id}` }, '이 값으로 측정')
+        : h('button', { type: 'button', class: 'cd-btn is-soft t-calib-reuse', disabled: true }, '이 값으로 측정'))
+      : null;
+    return h('div', { class: 't-calib-row' },
+      h('span', { class: 't-calib-text' }, text),
+      c.passed && calibStale(c) ? h('span', { class: 't-calib-old' }, `${CALIB.PROFILE_STALE_DAYS}일 지난 값`) : null,
+      reuse);
+  }
+
   const recordTags = (s) => h('span', { class: 't-record-tags' }, tag('info', KIND_LABEL[s.kind] || s.kind), stateTag(sessionState(s.metrics)));
 
   // onReanalyzed: called after a successful "다시 분석" (the child's trend is rebuilt).
@@ -487,6 +506,7 @@
           h('span', { class: 't-record-passage' }, title ? `지문 『${title}』` : '지문'), badges),
         h('div', { class: 't-record-actions' }, redo, report)),
       body,
+      calibRow(s, ctx),
       noteRow(s));
   }
 
@@ -706,8 +726,11 @@
       } catch (err) { if (ticket === trendTicket) fail(err); }
     }
 
+    let canHere = screenSize.canMeasureAt(window.innerWidth);
     const ctx = {
       titles,
+      childId: child.id,
+      canMeasure: () => Boolean(child.consentDate) && canHere,
       showShare: (id) => {
         share.select(id);
         share.panel.scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -729,8 +752,15 @@
       const why = [child.consentDate ? null : note.id, canHere ? null : phoneNote.id].filter(Boolean).join(' ');
       return h('button', { type: 'button', class: 'cd-btn is-primary lg t-start-btn', disabled: true, 'aria-describedby': why }, icon('eye', 16), '측정 시작');
     };
-    let canHere = screenSize.canMeasureAt(window.innerWidth);
+    // '저장된 보정값으로 측정': only when a PASSED check exists (the latest one is used).
+    const hasProfile = sessions.some((s) => s.calibration && s.calibration.passed === true);
+    const makeSaved = (can) => {
+      if (!hasProfile) return h('span', { hidden: true });
+      if (child.consentDate && can) return h('a', { class: 'cd-btn lg t-saved-btn', href: `/read.html?child=${child.id}&profile=latest` }, '저장된 보정값으로 측정');
+      return h('button', { type: 'button', class: 'cd-btn lg t-saved-btn', disabled: true }, '저장된 보정값으로 측정');
+    };
     let start = makeStart(canHere);
+    let saved = makeSaved(canHere);
     phoneNote.hidden = canHere;
     const back = h('a', { class: 't-back', href: '#' }, icon('back', 16), '아이 목록');
     const del = btn('is-danger lg', '아이 삭제');
@@ -757,7 +787,7 @@
       h('div', { class: 't-detail-head' },
         h('div', {}, h('h1', { class: 't-child-title' }, child.code, h('span', { class: 't-child-initials' }, child.initials)), h('p', { class: 'dh-ph-sub' }, sub)),
         phoneNote,
-        h('div', { class: 'dh-ph-actions t-detail-actions' }, del, start)),
+        h('div', { class: 'dh-ph-actions t-detail-actions' }, del, saved, start)),
       child.consentDate ? null : h('div', { class: 'cd-note t-banner' }, icon('warn', 15),
         h('div', {}, h('strong', {}, '보호자 서면 동의일이 없어 측정할 수 없어요. '),
           h('span', {}, '종이 동의서를 받은 날짜를 아래 "보호자 서면 동의"에 적으면 "측정 시작"을 누를 수 있어요. 지난 기록은 그대로 볼 수 있어요. '), note)),
@@ -776,6 +806,9 @@
         const fresh = makeStart(can);
         start.replaceWith(fresh);
         start = fresh;
+        const freshSaved = makeSaved(can);
+        saved.replaceWith(freshSaved);
+        saved = freshSaved;
         phoneNote.hidden = can;
       }
       const w = trendSize(window.innerWidth).width;

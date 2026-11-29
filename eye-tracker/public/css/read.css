@@ -101,15 +101,8 @@ label.select-field select {
 .setup-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-16); }
 
 /* ---- child screens: s-ready, s-sending, s-fail, s-finish ------------------------------------ */
-#s-ready, #s-sending, #s-fail, #s-finish { background: var(--reading-bg); padding: var(--space-40) var(--space-64); gap: var(--space-24); }
+#s-ready, #s-check, #s-sending, #s-fail, #s-finish { background: var(--reading-bg); padding: var(--space-40) var(--space-64); gap: var(--space-24); }
 #s-finish { gap: var(--space-32); }
-.hints { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-16) var(--space-24); }
-.hints li {
-  display: flex; align-items: center; gap: var(--space-12); padding: var(--space-12) var(--space-20);
-  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg);
-  font-size: 20px; line-height: 1.4; font-weight: 700; color: var(--text);
-}
-.hints svg { width: 28px; height: 28px; flex: none; color: var(--primary); }
 .spinner {
   width: 72px; height: 72px; border-radius: 50%; border: 6px solid var(--surface-muted); border-top-color: var(--primary);
   animation: spin 1s linear infinite;
@@ -130,6 +123,99 @@ label.select-field select {
   box-shadow: 0 0 0 24px rgba(29, 36, 51, .18);
 }
 .calib-note { bottom: var(--space-40); font-size: 24px; line-height: 1.4; font-weight: 700; color: var(--text-muted); }
+
+/* ---- ① 자리 잡기 (Figma 79:31) ---------------------------------------------------------------- */
+#s-ready { gap: var(--space-20); }
+.ready-preview {
+  position: relative; width: 288px; height: 216px; flex: none; overflow: hidden;
+  border-radius: var(--radius-xl); background: var(--text);
+}
+.ready-preview video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); display: block; }
+.ready-preview-wait {
+  position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: center;
+  gap: var(--space-8); color: var(--on-primary); font-size: 16px; font-weight: 700;
+}
+.ready-preview-wait svg { width: 40px; height: 40px; }
+#s-ready[data-screen="starting"] .ready-preview video { visibility: hidden; }
+#s-ready[data-screen="starting"] .ready-preview-wait { display: flex; }
+#s-ready[data-screen="starting"] .ready-guide { display: none; }
+/* Face guide: 36% x 62% of the preview, 8% from the top; solid when all is good. */
+.ready-guide {
+  position: absolute; left: 32%; top: 8%; width: 36%; height: 62%; border-radius: 50%;
+  border: 3px dashed var(--on-primary);
+}
+#s-ready[data-screen="good"] .ready-guide { border: 4px solid var(--on-primary); }
+.ready-cards { display: flex; gap: var(--space-16); justify-content: center; align-items: stretch; flex-wrap: wrap; }
+.ready-card {
+  display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-12); width: 288px;
+  padding: var(--space-20); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg);
+  text-align: left;
+}
+.ready-card[data-state="adjust"] { border: 2px solid var(--warning-border); padding: calc(var(--space-20) - 1px); }
+.ready-card p { margin: 0; }
+.ready-card-label { display: flex; align-items: center; gap: var(--space-8); font-size: 16px; line-height: 1.5; font-weight: 700; color: var(--text-muted); }
+.ready-card-label svg { width: 28px; height: 28px; color: var(--primary); flex: none; }
+.ready-card-hint { font-size: 24px; line-height: 1.4; font-weight: 700; color: var(--text); }
+.ready-card[data-state="wait"] .ready-card-hint { color: var(--text-muted); }
+.ready-pill {
+  display: inline-flex; align-items: center; gap: var(--space-8); padding: var(--space-4) var(--space-12);
+  border-radius: var(--radius-full); font-size: 14px; line-height: 1.5; font-weight: 700;
+  background: var(--surface-muted); color: var(--text-muted);
+}
+.ready-card[data-state="good"] .ready-pill { background: var(--success-subtle); color: var(--success); }
+.ready-card[data-state="adjust"] .ready-pill { background: var(--warning-subtle); color: var(--warning); }
+.pill-icon { width: 20px; height: 20px; flex: none; background: currentColor; }
+/* Check, four-way arrows, three dots (icons as masks so they take the pill colour). */
+.ready-card[data-state="good"] .pill-icon { -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 10.5l4 4 8-9'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 10.5l4 4 8-9'/%3E%3C/svg%3E") center / contain no-repeat; }
+.ready-card[data-state="adjust"] .pill-icon { -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 2v16M2 10h16M7.5 4.5L10 2l2.5 2.5M7.5 15.5L10 18l2.5-2.5M4.5 7.5L2 10l2.5 2.5M15.5 7.5L18 10l-2.5 2.5'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 2v16M2 10h16M7.5 4.5L10 2l2.5 2.5M7.5 15.5L10 18l2.5-2.5M4.5 7.5L2 10l2.5 2.5M15.5 7.5L18 10l-2.5 2.5'/%3E%3C/svg%3E") center / contain no-repeat; }
+.ready-card[data-state="wait"] .pill-icon { -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Ccircle cx='4' cy='10' r='1.8'/%3E%3Ccircle cx='10' cy='10' r='1.8'/%3E%3Ccircle cx='16' cy='10' r='1.8'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Ccircle cx='4' cy='10' r='1.8'/%3E%3Ccircle cx='10' cy='10' r='1.8'/%3E%3Ccircle cx='16' cy='10' r='1.8'/%3E%3C/svg%3E") center / contain no-repeat; }
+.ready-posture { display: flex; align-items: center; gap: var(--space-8); margin: 0; font-size: 16px; line-height: 1.5; font-weight: 700; color: var(--text-muted); }
+.ready-posture svg { width: 24px; height: 24px; flex: none; }
+.ready-actions { display: flex; flex-direction: column; align-items: center; gap: var(--space-8); }
+.ready-child-note { display: flex; align-items: center; gap: var(--space-8); margin: 0; font-size: 18px; line-height: 1.5; color: var(--text); }
+.note-icon svg { width: 24px; height: 24px; display: block; }
+.note-icon.note-eye, .ready-child-note[data-kind="noface"] .note-info { display: none; }
+.ready-child-note[data-kind="noface"] .note-eye { display: block; }
+.ready-teacher { margin: 0; max-width: 640px; font-size: 14px; line-height: 1.5; color: var(--text-muted); }
+@media (min-width: 1200px) { .ready-card { width: 352px; } .ready-preview { width: 272px; height: 204px; } #s-ready { padding: var(--space-24) var(--space-64); } }
+
+/* ---- ② 보정 확인: 5 dots (overlay) and the result (Figma 80:347) ------------------------------ */
+.check-dot {
+  position: absolute; left: -16px; top: -16px; width: 32px; height: 32px; border-radius: 50%;
+  background: radial-gradient(circle, var(--surface) 0 4px, var(--calibration-target) 4.5px);
+  box-shadow: 0 0 0 20px rgba(232, 89, 12, .2);
+}
+.check-dot::after {
+  content: ""; position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px;
+  border-radius: 50%; border: 2px solid var(--calibration-target); opacity: .6; transform: scale(.5);
+}
+.check-dot.run::after { animation: check-ring .8s ease-out forwards; }
+.check-dot.still::after { display: none; }
+@keyframes check-ring { from { transform: scale(1); } to { transform: scale(.5); } }
+@media (prefers-reduced-motion: reduce) { .check-dot::after { display: none; } }
+.check-foot { position: absolute; left: 0; right: 0; bottom: var(--space-40); display: flex; flex-direction: column; align-items: center; gap: var(--space-8); }
+.check-note { margin: 0; font-size: 24px; line-height: 1.4; font-weight: 700; color: var(--text-muted); }
+.check-progress { display: flex; align-items: center; gap: var(--space-8); margin: 0; font-size: 16px; font-weight: 700; color: var(--text-muted); }
+.check-pip { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--border-strong); }
+.check-pip.on { background: var(--primary); border-color: var(--primary); }
+
+#s-check { position: relative; }
+.check-icon { width: 112px; height: 112px; }
+.check-icon svg { width: 56px; height: 56px; display: none; }
+#s-check[data-kind="passed"] .check-icon { background: var(--success-subtle); color: var(--success); }
+#s-check[data-kind="passed"] .ic-passed, #s-check[data-kind="retry"] .ic-retry, #s-check[data-kind="reset"] .ic-reset { display: block; }
+.check-text { display: flex; flex-direction: column; gap: var(--space-8); }
+.check-sub { margin: 0; font-size: 20px; line-height: 1.4; font-weight: 700; color: var(--text-muted); }
+.check-actions { display: flex; flex-direction: column; align-items: center; gap: var(--space-12); }
+#s-check[data-kind="passed"] #check-anyway, #s-check[data-kind="passed"] .check-teacher { display: none; }
+.check-teacher { width: 640px; max-width: 100%; }
+.check-corner { position: absolute; left: 0; bottom: 0; width: 120px; height: 120px; touch-action: none; -webkit-user-select: none; user-select: none; }
+.check-pill {
+  position: absolute; left: var(--space-24); bottom: var(--space-24); display: flex; align-items: center; gap: var(--space-8);
+  margin: 0; padding: var(--space-4) var(--space-12); border-radius: var(--radius-full); background: var(--surface-muted); pointer-events: none;
+}
+.check-pill span { font-size: 12px; color: var(--text-muted); }
+.check-pill strong { font-size: 14px; color: var(--text); }
 
 /* ---- reading and practice ----------------------------------------------------------------- */
 #passage-wrap { background: var(--reading-bg); }
