@@ -5,7 +5,7 @@
 .t-view > .cd-panel { margin: 0; }
 .t-help { font-size: 12.5px; line-height: 1.5; color: var(--cd-ink-3); }
 .t-help.error-text, .error-text { color: var(--cd-bad); font-weight: 600; }
-.t-caption { font-size: 13.5px; color: var(--cd-ink-3); }
+.t-caption { font-size: 13.5px; color: var(--cd-ink-on-bg); }
 .cd-muted-2 { color: var(--cd-ink-4); }
 .t-muted-sm { font-size: 13px; color: var(--cd-ink-4); }
 .t-warn-text { color: var(--cd-warn); }
@@ -66,7 +66,7 @@
 /* Search, group chips, consent filter */
 .t-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .t-search { position: relative; flex: 0 1 260px; }
-.t-search .dh-ico { position: absolute; left: 13px; top: 12px; color: var(--cd-ink-4); }
+.t-search .dh-ico { position: absolute; left: 13px; top: 12px; color: var(--ink-decor); }
 .t-search .cd-input { padding-left: 36px; }
 .t-chips { display: flex; flex-wrap: wrap; gap: 8px; flex: 1 1 auto; }
 .t-missing { margin-left: auto; }
@@ -287,7 +287,7 @@
   .t-tile.is-warn { background: var(--cd-warn-soft); }
   .t-tile-label { align-items: flex-start; font-size: 13.5px; }
   .t-tile-label .dh-ico { margin-top: 2px; }
-  .t-tile.is-warn .t-tile-cap { color: var(--cd-ink-2); }
+  .t-tile.is-warn .t-tile-cap, .t-tile.is-warn .t-tile-value span { color: var(--cd-ink-2); }
   .t-tile-link { min-height: 44px; margin: 2px 0 -8px -8px; }
 
   /* search, chips (one row that scrolls sideways inside itself), consent filter */
@@ -312,6 +312,7 @@
   .child-table tbody tr > *, .child-table tbody tr:hover > * { display: block; height: auto; min-width: 0; padding: 0; border: 0; background: transparent; }
   .child-table tbody tr > .col-wide { display: none; }
   .child-table .cell-code { grid-column: 1; grid-row: 1; white-space: normal; }
+  .child-table .cd-who { white-space: normal; overflow-wrap: anywhere; } /* a 64-character code wraps instead of running under the chip */
   .child-table .t-inline-initials { font-size: 14px; }
   .child-table .cell-band { grid-column: 1; grid-row: 2; margin-top: 2px; font-size: 13.5px; color: var(--cd-ink-3); }
   .child-table .t-inline-group { display: inline; margin: 0; }

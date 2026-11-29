@@ -181,3 +181,21 @@ test('reading screen: a phone sees s-small on load and again at the top of ì‹œìž
   assert.ok(first > 0 && first < start.indexOf('planText('), 'onStart refuses before planning');
   assert.match(js, /const phoneRefused = \(\) => window\.ReadingApp\.screenSize\.phoneRefusal\(\{ viewportW: window\.innerWidth, screenW: window\.screen\.width, screenH: window\.screen\.height \}\);/);
 });
+
+test('meaningful grey text reaches 4.5:1, and long codes wrap on phone cards (QA C7, C8)', () => {
+  const skin = read('css/dahim-skin.css');
+  const teacher = read('css/teacher.css');
+  const hex = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+  const lum = (c) => { const [r, g, b] = hex(c).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+  const token = (name) => new RegExp(`${name}: (#[0-9a-f]{6})`).exec(skin)[1];
+  for (const t of ['--ink-light', '--ink-sub', '--cd-ink-3', '--cd-ink-4']) assert.ok(ratio(token(t), '#ffffff') >= 4.5, `${t} on white`);
+  assert.ok(ratio(token('--cd-ink-on-bg'), token('--cd-bg')) >= 4.5, 'text on the page background');
+  for (const sel of ['.dh-ph-sub', '.dh-ph-tab {']) assert.match(skin.slice(skin.indexOf(sel), skin.indexOf('}', skin.indexOf(sel))), /var\(--cd-ink-on-bg\)/, sel);
+  assert.match(teacher, /\.t-caption \{[^}]*var\(--cd-ink-on-bg\)/);
+  assert.match(teacher, /\.cd-muted-2 \{ color: var\(--cd-ink-4\); \}/);
+  assert.doesNotMatch(skin, /\.dh-pin-lab[^}]*#94a3b8/);
+  const logout = /\.dh-m-logout \{[^}]*color: (#[0-9a-f]{6}); \}/.exec(skin)[1];
+  assert.ok(ratio(logout, '#fee2e2') >= 4.5, 'drawer logout');
+  assert.match(teacher, /\.child-table \.cd-who \{ white-space: normal; overflow-wrap: anywhere; \}/);
+});
