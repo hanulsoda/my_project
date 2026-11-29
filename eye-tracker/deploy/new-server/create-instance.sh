@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # Run in OCI Cloud Shell. Creates a small second VM (dahim-reading-a1) in the same subnet as the
 # existing server, with your NEW ssh public key and the first-boot setup from cloud-init.yaml.
-# Usage:  INST=<existing instance ocid> PUBKEY='ssh-ed25519 AAAA... name' ./create-instance.sh
+# Usage:  REF=<commit sha> INST=<existing instance ocid> PUBKEY='ssh-ed25519 AAAA... name' ./create-instance.sh
 set -e
 : "${INST:?set INST to the existing server's instance OCID}"
 : "${PUBKEY:?set PUBKEY to your ssh public key line}"
-BRANCH="${BRANCH:-ccr-d047b660-c42kqg}"
-curl -fsSL "https://raw.githubusercontent.com/hanulsoda/my_project/$BRANCH/eye-tracker/deploy/new-server/cloud-init.yaml" -o "$HOME/cloud-init.yaml"
+# REF = the exact commit the new server will run (a full 40-character SHA is safest; a branch name also works).
+REF="${REF:-ccr-d047b660-c42kqg}"
+curl -fsSL "https://raw.githubusercontent.com/hanulsoda/my_project/$REF/eye-tracker/deploy/new-server/cloud-init.yaml" -o "$HOME/cloud-init.yaml.in"
+sed "s#__REF__#$REF#" "$HOME/cloud-init.yaml.in" > "$HOME/cloud-init.yaml"
 printf '%s\n' "$PUBKEY" > "$HOME/new_key.pub"
 G() { oci compute instance get --instance-id "$INST" --query "$1" --raw-output; }
 COMP="$(G 'data."compartment-id"')"

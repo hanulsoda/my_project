@@ -7,7 +7,7 @@ NEW="$(openssl rand -hex 32)"
 [ "${#NEW}" -eq 64 ] || { echo "ERROR: could not generate a 64-character secret"; exit 1; }
 umask 077
 TMP="$(mktemp)"
-grep -v '^SSO_SECRET=' "$ENV" > "$TMP" || true
+grep -Ev '^[[:space:]]*(export[[:space:]]+)?SSO_SECRET=' "$ENV" > "$TMP" || true
 printf "SSO_SECRET='%s'\n" "$NEW" >> "$TMP"
 install -m 600 -o root -g root "$TMP" "$ENV"
 rm -f "$TMP"

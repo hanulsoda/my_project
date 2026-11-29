@@ -17,20 +17,29 @@ write_files:
     permissions: '0755'
     content: |
       #!/usr/bin/env bash
-      set -u
+      # Safe to run again by hand (as root): `sudo /opt/reading-bootstrap.sh`. It stops with a clear
+      # FATAL line instead of starting a half-set-up server.
+      set -euo pipefail
       exec >>/var/log/reading-bootstrap.log 2>&1
+      fatal() { echo "FATAL: $* -- fix the cause, then run: sudo /opt/reading-bootstrap.sh"; exit 1; }
       echo "== $(date -u +%FT%TZ) bootstrap start"
-      BRANCH="ccr-d047b660-c42kqg"
+      REF="__REF__"
       HOST="reading.dahim.kr"
+      APP=/opt/reading/eye-tracker
       systemctl enable --now docker
-      # Oracle's Ubuntu image rejects everything but ssh in iptables: let web traffic in.
+      # Oracle's Ubuntu image rejects everything but ssh in iptables: let web traffic in, now and after
+      # a reboot. The saved rules file is edited directly so Docker's own chains are not saved with it.
       for p in 80 443; do iptables -C INPUT -p tcp --dport $p -j ACCEPT 2>/dev/null || iptables -I INPUT 1 -p tcp --dport $p -j ACCEPT; done
-      netfilter-persistent save || true
-      if [ ! -d /opt/reading/.git ]; then
-        git clone --depth 1 --branch "$BRANCH" https://github.com/hanulsoda/my_project.git /opt/reading
+      if [ -f /etc/iptables/rules.v4 ] && ! grep -q -- '--dport 443' /etc/iptables/rules.v4; then
+        sed -i '0,/^-A INPUT/s//-A INPUT -p tcp -m tcp --dport 80 -j ACCEPT\n-A INPUT -p tcp -m tcp --dport 443 -j ACCEPT\n&/' /etc/iptables/rules.v4
       fi
-      cd /opt/reading/eye-tracker
-      if [ ! -f .env ]; then
+      if [ ! -d /opt/reading/.git ]; then
+        git clone https://github.com/hanulsoda/my_project.git /opt/reading || fatal "git clone failed (network, or the repository is private)"
+      fi
+      git -C /opt/reading fetch -q origin || true
+      git -C /opt/reading checkout -q "$REF" || fatal "cannot check out $REF"
+      cd "$APP" || fatal "$APP does not exist after the clone"
+      if [ ! -f "$APP/.env" ]; then
         SECRET="$(openssl rand -hex 32)"
         umask 077
         {
@@ -39,18 +48,27 @@ write_files:
           echo "ALLOW_PASSWORD_LOGIN=0"
           echo "DB_PATH=/app/data/db/app.db"
           echo "NODE_ENV=production"
-        } > .env
-        chmod 600 .env
+        } > "$APP/.env"
+        chmod 600 "$APP/.env"
       fi
-      MYIP="$(curl -4 -s -m 10 https://api.ipify.org || true)"
+      MYIP=""
+      for i in $(seq 1 30); do
+        MYIP="$(curl -4 -s -m 10 https://api.ipify.org || true)"
+        [ -n "$MYIP" ] && break
+        sleep 10
+      done
+      [ -n "$MYIP" ] || fatal "could not find this server's public IP"
       echo "my public ip: $MYIP"
-      # Let's Encrypt locks a name out after repeated failures, so wait for DNS (up to 4 hours).
+      # Let's Encrypt locks a name out after repeated failures, so wait for DNS (up to 4 hours) and
+      # do NOT start the web stack if it never points here.
+      ok=""
       for i in $(seq 1 720); do
         got="$(dig +short "$HOST" A @1.1.1.1 | tail -1)"
-        [ -n "$MYIP" ] && [ "$got" = "$MYIP" ] && break
+        if [ "$got" = "$MYIP" ]; then ok=1; break; fi
         echo "[$i] waiting for DNS $HOST -> $MYIP (now: ${got:-none})"
         sleep 20
       done
+      [ -n "$ok" ] || fatal "DNS for $HOST never pointed at $MYIP"
       docker compose up -d --build
       echo "== $(date -u +%FT%TZ) bootstrap done"
       docker compose ps

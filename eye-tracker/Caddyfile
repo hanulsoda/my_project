@@ -4,6 +4,7 @@ reading.dahim.kr {
 	encode gzip
 
 	header {
+		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options nosniff
 		X-Frame-Options DENY
 		# The reading and accuracy pages need the camera: allow it for this site only.

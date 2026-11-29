@@ -55,10 +55,13 @@ ssh -p 65002 <Hostinger 사용자>@<Hostinger IP> $cmd   # 81 바이트
 ## 6. 백업
 - 매일 04:10에 SQLite 백업(`/etc/cron.d/reading-backup` → `/usr/local/bin/backup-reading-db.sh`), 최근 14개를 `/opt/reading-backups`(root만)에 보관. 시험 백업 성공 확인.
 - **같은 디스크**에 있어서 서버가 사라지면 같이 사라집니다. 아이 데이터가 쌓이기 시작하면 서버 밖 보관(예: Oracle 객체 저장소나 다른 컴퓨터로 복사)을 정해야 합니다. 아직 안 했습니다.
+- `print-sso-secret.sh`는 화면에 직접 출력하지 않고 파이프로만 쓸 수 있습니다(5번 참고).
 - 복구: 백업 파일을 `docker cp`로 컨테이너의 `/app/data/db/app.db`에 넣고 앱을 재시작합니다(앱을 멈춘 뒤에).
 
 ## 7. 새 서버를 다시 만들어야 할 때
-`eye-tracker/deploy/new-server/`의 `create-instance.sh`와 `cloud-init.yaml`을 씁니다. Oracle Cloud Shell에서 `INST`(기존 서버 식별자)와 `PUBKEY`(접속할 컴퓨터의 공개키 한 줄)를 넣고 실행하면 서버가 만들어지고, 처음 켜질 때 Docker 설치·코드 받기·비밀값 생성이 자동으로 됩니다. DNS(`reading` A 레코드)가 새 서버 IP로 바뀌면 그때 프로그램을 시작하고 인증서를 받습니다. 새로 만들면 SSO 비밀값도 새로 생기므로 5번의 2단계를 다시 해야 합니다.
+`eye-tracker/deploy/new-server/`의 `create-instance.sh`와 `cloud-init.yaml`을 씁니다. Oracle Cloud Shell에서 `REF`(서버가 쓸 코드의 커밋 번호 40자리. 브랜치 이름도 되지만 커밋 번호가 안전합니다), `INST`(기존 서버 식별자), `PUBKEY`(접속할 컴퓨터의 공개키 한 줄)를 넣고 실행하면 서버가 만들어지고, 처음 켜질 때 Docker 설치·코드 받기·비밀값 생성이 자동으로 됩니다. DNS(`reading` A 레코드)가 새 서버 IP로 바뀌면 그때 프로그램을 시작하고 인증서를 받습니다. 새로 만들면 SSO 비밀값도 새로 생기므로 5번의 2단계를 다시 해야 합니다.
+
+시작 스크립트는 중간에 실패하면(코드 받기 실패, 공용 IP 확인 실패, DNS가 4시간 안에 안 바뀜) 서버를 시작하지 않고 `/var/log/reading-bootstrap.log`에 `FATAL:` 줄을 남기고 멈춥니다. 원인을 고친 뒤 서버에서 `sudo /opt/reading-bootstrap.sh`로 다시 실행할 수 있습니다. 서버를 만든 뒤 DNS를 바꾸기 전에, 밖에서 `http://<서버 IP>`가 응답하는지(Oracle 보안 목록에서 80/443이 열려 있는지)도 확인하세요.
 
 ## 8. DNS
 - Cloudflare의 `dahim.kr` 영역에서 `reading` A 레코드가 읽기 서버 IP를 가리키고, **프록시는 끈 상태(DNS only)**입니다. 프록시를 켜려면 Cloudflare SSL 모드를 Full(strict)로 해야 합니다.
