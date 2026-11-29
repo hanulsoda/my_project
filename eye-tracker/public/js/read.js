@@ -5,8 +5,8 @@
 // words (boxes), samples ({t,x,y})}; in "fill" mode words and samples also carry `page`.
 (function () {
   const {
-    api, h, GRADE_LABEL, layoutPassage, fitFontPx, makeMeasure, planFill, FILL, runBallCalibration, startCapture,
-    startPractice, PRACTICE_TEXT, CALIBRATION_SECONDS, safeMargins, watchGeometry, geometryOf,
+    api, h, GRADE_LABEL, layoutPassage, fitFontPx, makeMeasure, planReading, fillColumn, FILL, runBallCalibration, startCapture,
+    startPractice, PRACTICE_TEXT, CALIBRATION_SECONDS, watchGeometry, geometryOf,
   } = window.ReadingApp;
   const $ = (id) => document.getElementById(id);
   const SCREENS = ['s-loading', 's-error', 's-consent', 's-setup', 's-small', 's-ready', 's-sending', 's-fail', 's-finish'];
@@ -22,7 +22,7 @@
   let screenAtStart = null;
   let payload = null;
   let cameraOn = false;
-  let fillMode = true; // 글자 크기: 꽉 채우기 (fill.js planFill) or 지문 기본 크기 (fitFontPx)
+  let fillMode = true; // 글자 크기: 꽉 채우기 (fill.js planReading) or 지문 기본 크기 (fitFontPx)
   let practiceOn = false;
   let plan = null; // fill plan
   let pageIdx = 0;
@@ -154,40 +154,50 @@
   }
 
   // ---- 꽉 채우기: big text that fills the screen, pages when needed (fill.js) -----------------
-  const sideMargin = () => Math.max(24, Math.round(0.04 * window.innerWidth));
-
-  function setFillStyle(on) {
+  // col: the text column (fill.js fillColumn / plan.column): centred, at most
+  // FILL.TUNE.COLUMN_MAX_PX wide.
+  function setFillStyle(on, col = fillColumn(window.innerWidth)) {
     const el = $('passage');
     $('passage-wrap').classList.toggle('fill', on);
-    el.style.left = on ? `${sideMargin()}px` : '';
-    el.style.width = on ? `${window.innerWidth - 2 * sideMargin()}px` : '';
+    el.style.left = on ? `${col.left}px` : '';
+    el.style.width = on ? `${col.width}px` : '';
     el.style.top = on ? '0px' : '';
     el.style.wordSpacing = on ? `${FILL.WORD_SPACING_EM}em` : '';
   }
 
-  // Plans `text` for the current viewport, laid out hidden. Returns the fill.js plan.
+  // Expected gaze error for the plan: FILL.TUNE.ERR_PX, or ?errPx=<0-400> in the address (for
+  // tuning on a real screen; it only changes the layout and is never sent).
+  function expectedErrPx() {
+    const v = Number(new URLSearchParams(location.search).get('errPx'));
+    return Number.isFinite(v) && v > 0 && v <= 400 ? v : FILL.TUNE.ERR_PX;
+  }
+
+  // Plans `text` for the current viewport, laid out hidden. Returns the fill.js plan; its `debug`
+  // (achieved pitch, column, pages) is kept in window.ReadingApp.fillDebug (fillDebugPractice for
+  // the rehearsal text) for checking only; it is not uploaded.
   function planText(text) {
     $('passage-wrap').hidden = false;
     $('passage-wrap').classList.add('measuring');
-    setFillStyle(true);
-    return planFill({
-      measure: makeMeasure($('passage'), text),
+    const p = planReading({
+      measureFor: (col) => {
+        setFillStyle(true, col);
+        return makeMeasure($('passage'), text);
+      },
       viewportW: window.innerWidth,
       viewportH: window.innerHeight,
       bottomReserve: DONE_BAR_PX,
-      right: window.innerWidth - sideMargin(),
-      minPx: FILL.FLOOR_PX[child.gradeBand] || FILL.FLOOR_PX.elementary,
-      minPitchPx: FILL.PITCH_GAIN * Number(passage.fontPx) * Number(passage.lineHeight),
-      topMarginPx: safeMargins(window.innerHeight).top,
-      bottomMarginPx: safeMargins(window.innerHeight).bottom,
-      minViewportW: FILL.MIN_VIEWPORT_W,
+      gradeBand: child.gradeBand,
+      passagePitchPx: Number(passage.fontPx) * Number(passage.lineHeight),
+      errPx: expectedErrPx(),
     });
+    window.ReadingApp[text === passage.text ? 'fillDebug' : 'fillDebugPractice'] = p.ok ? { ...p.debug } : { ok: false, reason: p.reason };
+    return p;
   }
 
-  // Lays out words [firstWord, endWord) with plan p; returns their viewport boxes.
+  // Lays out words [firstWord, endWord) with plan p (in its column); returns their viewport boxes.
   function showFillText(p, words, firstWord, endWord) {
     const el = $('passage');
-    setFillStyle(true);
+    setFillStyle(true, p.column);
     el.style.fontSize = `${p.fontPx}px`;
     el.style.lineHeight = String(p.lineHeight);
     el.style.top = `${p.top}px`;

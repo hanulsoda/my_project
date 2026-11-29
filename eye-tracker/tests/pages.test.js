@@ -227,3 +227,82 @@ test('upload with pages', async (t) => {
     assert.equal(r.status, 201);
   });
 });
+
+// ---- fill layout on a large landscape screen (public/js/fill.js planReading) ---------------------
+// The first real session (1912x914) had one page of 7 lines, pitch ~84, lines ~1660 px wide. With a
+// gaze offset of -100 px the analysis cannot see the first line (lines-at-screen-edge); the new
+// plan keeps every line far enough from the edges and splits the passage into pages.
+test('fill on 1912x914: a -100 px gaze offset stays analysable with the new plan, not with the old one', () => {
+  const { planFill, planReading, safeMargins, FILL } = require('../public/js/fill.js');
+  const { groupLines } = require('../public/js/layout.js');
+  const ps = require('../data/passages.json').elementary.find((p) => p.id === 'el-ref-sparrow');
+  const W = 1912;
+  const H = 914;
+  const engine = (col) => (fontPx, lineHeight) => {
+    const boxes = [];
+    let x = col.left;
+    let line = 0;
+    for (const w of ps.text.split(/\s+/)) {
+      const ww = [...w].length * fontPx;
+      if (x > col.left && x + ww > col.right) { line++; x = col.left; }
+      boxes.push({ x, y: line * fontPx * lineHeight + (fontPx * lineHeight - 1.2 * fontPx) / 2, w: ww, h: 1.2 * fontPx });
+      x += ww + (0.3 + FILL.WORD_SPACING_EM) * fontPx;
+    }
+    return groupLines(boxes);
+  };
+  const side = Math.round(0.04 * W);
+  const sm = safeMargins(H);
+  const oldCol = { left: side, right: W - side };
+  const old = planFill({ measure: engine(oldCol), viewportW: W, viewportH: H, bottomReserve: 64, right: W - side, minPx: 24,
+    minPitchPx: FILL.PITCH_GAIN * 64, topMarginPx: sm.top, bottomMarginPx: sm.bottom, minViewportW: 600 });
+  const now = planReading({ measureFor: engine, viewportW: W, viewportH: H, bottomReserve: 64, gradeBand: 'elementary', passagePitchPx: 64 });
+  assert.equal(old.pages.length, 1);
+  assert.ok(now.pages.length >= 2);
+  assert.ok(now.debug.pitchPx > 1.2 * old.fontPx * old.lineHeight);
+
+  // page-local word boxes as read.js uploads them
+  const wordsOf = (p, col) => {
+    const all = engine(col)(p.fontPx, p.lineHeight);
+    const out = [];
+    p.pages.forEach((pg, page) => {
+      const mine = all.slice(pg.firstWord, pg.endWord);
+      const shift = mine[0].y - all[0].y;
+      for (const b of mine) out.push({ i: out.length, line: b.line, x: Math.round(b.x), y: Math.round(b.y - shift + p.top), w: Math.round(b.w), h: Math.round(b.h), page });
+    });
+    return out;
+  };
+  // one fixation per word (sigma 40 px), page after page, gaze 100 px too high
+  const read = (words, seed) => {
+    const rng = sim.makeRng(seed);
+    const normal = sim.makeNormal(rng);
+    const samples = [];
+    let t = 0;
+    let page = 0;
+    for (const w of words) {
+      if (w.page !== page) { for (let e = 0; e < 400; e += sim.STEP) { samples.push({ t, x: null, y: null, page }); t += sim.STEP; } page = w.page; }
+      const x = w.x + w.w / 2 + normal() * 25;
+      const y = w.y + w.h / 2 - 100 + normal() * 40;
+      const ms = 150 + Math.floor(rng() * 150);
+      for (let e = 0; e < ms; e += sim.STEP) { samples.push({ t, x: Math.max(0, Math.min(W, x)), y: Math.max(0, Math.min(H, y)), page }); t += sim.STEP; }
+    }
+    for (let e = 0; e < 800; e += sim.STEP) { samples.push({ t, x: null, y: null, page }); t += sim.STEP; }
+    return samples;
+  };
+  const oldWords = wordsOf(old, oldCol).map(({ page, ...w }) => w);
+  const newWords = wordsOf(now, now.column);
+  let oldReliable = 0;
+  let newReliable = 0;
+  for (let seed = 1; seed <= 6; seed++) {
+    const o = computeLineMetrics(read(oldWords, seed).map(({ page, ...s }) => s), oldWords, { w: W, h: H }, { debug: true });
+    const n = computeLineMetrics(read(newWords, seed), newWords, { w: W, h: H }, { debug: true });
+    if (o.reliable) oldReliable++;
+    else assert.ok(o.debug.issues.includes('lines-at-screen-edge'), o.debug.issues.join());
+    if (n.reliable) {
+      newReliable++;
+      assert.equal(n.completed, true);
+      assert.equal(n.linesRead, now.pages.at(-1).endLine);
+    }
+  }
+  assert.equal(oldReliable, 0);
+  assert.ok(newReliable >= 5, `new layout reliable in ${newReliable}/6`);
+});

@@ -70,3 +70,27 @@ test('watchGeometry: zoom, rotation and a change without any event are caught; s
 test('geometryOf works without visualViewport', () => {
   assert.deepEqual(geometryOf({ innerWidth: 800, innerHeight: 600 }), { w: 800, h: 600, vw: 800, vh: 600, vx: 0, vy: 0, scale: 1 });
 });
+
+test('read.js: the fill plan is made under the geometry guard, shown in its own column, and its debug is never uploaded', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'public', 'js', 'read.js'), 'utf8');
+  const fn = (name) => {
+    const a = src.indexOf(`function ${name}(`);
+    assert.ok(a >= 0, name);
+    return src.slice(a, src.indexOf('\n  }\n', a));
+  };
+  // the guard's baseline is the geometry the passage is planned for
+  const start = fn('onStart');
+  assert.ok(start.indexOf('watchGeometry(window)') >= 0 && start.indexOf('watchGeometry(window)') < start.indexOf('planText('));
+  // every later step checks it
+  assert.match(fn('beginReading'), /geometryBroken\(\)/);
+  assert.match(fn('onNext'), /geometryBroken\(\)/);
+  assert.match(fn('onDone'), /geometryBroken\(\)/);
+  // planned with planReading in the column each stage asks for; shown in the plan's column
+  assert.match(fn('planText'), /planReading\(\{[\s\S]*measureFor: \(col\) => \{\s*setFillStyle\(true, col\);\s*return makeMeasure\(/);
+  assert.match(fn('showFillText'), /setFillStyle\(true, p\.column\)/);
+  assert.doesNotMatch(src, /\bplanFill\(/, 'read.js plans through planReading only');
+  // the upload: the same four fields as before; the plan's debug stays in the page
+  assert.match(fn('onDone'), /payload = \{ passageId: passage\.id, screen, words, samples \};/);
+  assert.doesNotMatch(fn('onDone'), /fillDebug|debug/);
+  assert.match(fn('planText'), /window\.ReadingApp\[[^\]]+'fillDebug'/);
+});

@@ -2,7 +2,7 @@
 // public/js/fill.js: big text that fills the screen, split into pages when needed.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { planFill, balancedPages, safeMargins, FILL } = require('../public/js/fill.js');
+const { planFill, planReading, fillColumn, balancedPages, safeMargins, FILL } = require('../public/js/fill.js');
 const { groupLines } = require('../public/js/layout.js');
 const passages = require('../data/passages.json');
 
@@ -188,4 +188,166 @@ test('without the safe zone and pitch rule a 320x480 screen still gets pages; im
 test('deterministic', () => {
   const text = longest('high').text;
   assert.deepEqual(plan(text, 768, 1024, 20).p, plan(text, 768, 1024, 20).p);
+});
+
+// ---- planReading: gaze-error pitch, gaze-offset edge margin, column cap (what read.js uses) ----
+const TUNE = FILL.TUNE;
+const bandOf = (ps) => Object.keys(passages).find((b) => passages[b].includes(ps));
+
+// planReading as read.js calls it, with the fake text engine laid out in the plan's column.
+function readingPlan(ps, W, H, extra = {}) {
+  const made = [];
+  const measureFor = (col) => { const fm = fakeMeasure(ps.text, col); made.push(fm); return fm.measure; };
+  const p = planReading({ measureFor, viewportW: W, viewportH: H, bottomReserve: 64, gradeBand: bandOf(ps) || 'elementary',
+    passagePitchPx: ps.fontPx * ps.lineHeight, ...extra });
+  const fm = p.ok ? fakeMeasure(ps.text, p.column) : null;
+  return { p, fm, vp: { viewportW: W, viewportH: H, bottomReserve: 64 }, calls: made.length };
+}
+
+// The previous read.js call (full-width column, no gaze-error rules).
+function oldPlan(ps, W, H) {
+  const side = Math.max(24, Math.round(0.04 * W));
+  const sm = safeMargins(H);
+  return planFill({ measure: fakeMeasure(ps.text, { left: side, right: W - side }).measure, viewportW: W, viewportH: H,
+    bottomReserve: 64, right: W - side, minPx: FILL.FLOOR_PX[bandOf(ps)], minPitchPx: FILL.PITCH_GAIN * ps.fontPx * ps.lineHeight,
+    topMarginPx: sm.top, bottomMarginPx: sm.bottom, minViewportW: FILL.MIN_VIEWPORT_W });
+}
+
+// Line centres of every page as shown (page-local, viewport y).
+function pageCentres(p, fm) {
+  const boxes = fm.measure(p.fontPx, p.lineHeight);
+  return p.pages.map((pg) => {
+    const mine = boxes.slice(pg.firstWord, pg.endWord);
+    const shift = mine[0].y - boxes[0].y;
+    const by = new Map();
+    for (const b of mine) { const a = by.get(b.line) || []; a.push(b.y - shift + p.top + b.h / 2); by.set(b.line, a); }
+    return [...by.values()].map((a) => a.reduce((x, y) => x + y, 0) / a.length);
+  });
+}
+
+const allPassages = () => Object.keys(passages).flatMap((b) => passages[b]);
+
+test('fillColumn: centred, capped on wide screens, full width with tune null', () => {
+  assert.deepEqual(fillColumn(1912), { left: 306, width: TUNE.COLUMN_MAX_PX, right: 306 + TUNE.COLUMN_MAX_PX });
+  assert.deepEqual(fillColumn(1024), { left: 41, width: 942, right: 983 });
+  assert.deepEqual(fillColumn(1912, null), { left: 76, width: 1760, right: 1836 });
+  assert.deepEqual(fillColumn(1912, { COLUMN_MAX_PX: 1100 }), { left: 406, width: 1100, right: 1506 });
+});
+
+test('planReading on 1912x914 (the first real session): narrower lines, larger pitch, offset-safe edges', () => {
+  for (const ps of allPassages()) {
+    const before = oldPlan(ps, 1912, 914);
+    const { p, fm, vp } = readingPlan(ps, 1912, 914);
+    assert.equal(p.ok, true, ps.id);
+    assert.ok(['target', 'best'].includes(p.debug.stage), `${ps.id}: ${p.debug.stage}`);
+    checkPages(p, fm, vp, safeMargins(914));
+    const pitch = p.fontPx * p.lineHeight;
+    assert.ok(pitch >= 1.2 * before.fontPx * before.lineHeight, `${ps.id}: pitch ${pitch} vs before ${before.fontPx * before.lineHeight}`);
+    assert.ok(pitch >= 100, `${ps.id}: pitch ${pitch}`);
+    // every word inside the centred column
+    const boxes = fm.measure(p.fontPx, p.lineHeight);
+    assert.ok(boxes.every((b) => b.x >= p.column.left && b.x + b.w <= p.column.right + 0.5), ps.id);
+    assert.equal(p.column.width, TUNE.COLUMN_MAX_PX);
+    // the gaze-offset edge margin of the analysis (0.75 pitch + gain x errPx) on every page
+    for (const cs of pageCentres(p, fm)) {
+      assert.ok(cs[0] >= 0.75 * pitch + TUNE.EDGE_ERR_GAIN * TUNE.ERR_PX - 1e-6, `${ps.id}: top ${cs[0]}`);
+      assert.ok(cs[cs.length - 1] <= 914 - 0.75 * pitch - TUNE.EDGE_ERR_GAIN_BOTTOM * TUNE.ERR_PX + 1e-6, `${ps.id}: bottom ${cs[cs.length - 1]}`);
+    }
+  }
+});
+
+test('planReading: the target pitch (PITCH_ERR_GAIN x errPx) is met where the screen allows, reported otherwise', () => {
+  const ps = shortest('elementary');
+  const tall = readingPlan(ps, 1920, 1200).p;
+  assert.equal(tall.debug.stage, 'target');
+  assert.equal(tall.debug.pitchMet, true);
+  assert.equal(tall.debug.targetPitchPx, TUNE.PITCH_ERR_GAIN * TUNE.ERR_PX);
+  assert.ok(tall.fontPx * tall.lineHeight >= TUNE.PITCH_ERR_GAIN * TUNE.ERR_PX - 1e-6);
+  const short = readingPlan(ps, 1912, 914).p;
+  assert.equal(short.ok, true);
+  assert.equal(short.debug.pitchMet, false, 'not reachable with 4 lines a page in the safe zone');
+  assert.equal(short.debug.stage, 'best');
+  assert.equal(short.debug.pitchPx, Math.round(short.fontPx * short.lineHeight * 100) / 100, 'the achieved pitch is reported');
+  assert.ok(short.debug.pitchPx < short.debug.targetPitchPx && short.debug.pitchPx >= short.debug.basePitchPx);
+});
+
+test('planReading: debug object matches the plan; nothing in it is needed by the upload', () => {
+  const ps = longest('high');
+  const { p } = readingPlan(ps, 1440, 900);
+  const d = p.debug;
+  assert.deepEqual(Object.keys(d).sort(), ['basePitchPx', 'columnLeft', 'columnWidth', 'edgeErrBottomPx', 'edgeErrPx', 'errPx', 'fontPx',
+    'lineHeight', 'linesPerPage', 'pages', 'pitchMet', 'pitchPx', 'stage', 'targetPitchPx', 'top'].sort());
+  assert.equal(d.pages, p.pages.length);
+  assert.deepEqual(d.linesPerPage, p.pages.map((pg) => pg.endLine - pg.firstLine));
+  assert.equal(d.columnLeft, p.column.left);
+  assert.equal(d.columnWidth, p.column.width);
+  assert.equal(d.fontPx, p.fontPx);
+  assert.equal(d.errPx, 130);
+  assert.ok(d.linesPerPage.every((n) => n >= FILL.MIN_LINES_PER_PAGE));
+});
+
+test('planReading: errPx is configurable (bigger expected error -> bigger target and margins); bad values use 130', () => {
+  const ps = passages.middle[0];
+  const lo = readingPlan(ps, 1920, 1200, { errPx: 90 }).p;
+  const hi = readingPlan(ps, 1920, 1200, { errPx: 155 }).p;
+  assert.equal(lo.debug.errPx, 90);
+  assert.equal(hi.debug.errPx, 155);
+  assert.ok(lo.debug.targetPitchPx < hi.debug.targetPitchPx);
+  assert.ok(lo.debug.edgeErrPx < hi.debug.edgeErrPx);
+  assert.ok(lo.pages.length <= hi.pages.length, `${lo.pages.length} <= ${hi.pages.length}`);
+  for (const bad of [NaN, -5, undefined, '130']) assert.equal(readingPlan(ps, 1920, 1200, { errPx: bad }).p.debug.errPx, 130, String(bad));
+});
+
+test('planReading: screens under 900 px wide keep the passage pitch rule (no gaze-error pitch)', () => {
+  for (const ps of [shortest('elementary'), longest('high')]) {
+    for (const [W, H] of [[820, 1180], [768, 1024], [600, 960]]) {
+      const { p, fm, vp } = readingPlan(ps, W, H);
+      assert.equal(p.ok, true, `${ps.id} ${W}x${H}`);
+      assert.equal(p.debug.targetPitchPx, p.debug.basePitchPx);
+      assert.ok(p.fontPx * p.lineHeight >= p.debug.basePitchPx - 1e-6);
+      checkPages(p, fm, vp, safeMargins(H));
+    }
+  }
+});
+
+test('planReading never refuses a screen the previous rule accepted (and falls back gracefully)', () => {
+  const stages = new Set();
+  for (const ps of [shortest('elementary'), longest('elementary'), longest('middle'), longest('high')]) {
+    for (let W = 600; W <= 2600; W += 250) {
+      for (let H = 400; H <= 1400; H += 125) {
+        const old = oldPlan(ps, W, H);
+        const { p, fm, vp } = readingPlan(ps, W, H);
+        if (old.ok) assert.equal(p.ok, true, `${ps.id} ${W}x${H}`);
+        if (!p.ok) continue;
+        stages.add(p.debug.stage);
+        checkPages(p, fm, vp, safeMargins(H));
+        assert.ok(p.fontPx * p.lineHeight >= p.debug.basePitchPx - 1e-6, `${ps.id} ${W}x${H}: pitch below the passage rule`);
+      }
+    }
+  }
+  assert.ok(stages.has('target') && stages.has('best'), [...stages].join());
+});
+
+test('planReading: the wide-and-short fallback uses the full-width column as before', () => {
+  // 1570x486: the 1300 px column gives too many lines for pages of >= 4 lines; the old layout fits.
+  const ps = passages.middle.find((x) => x.id === 'mid-ref-library');
+  assert.equal(oldPlan(ps, 1570, 486).ok, true);
+  const { p, fm, vp } = readingPlan(ps, 1570, 486);
+  assert.equal(p.ok, true);
+  assert.equal(p.debug.stage, 'legacy');
+  assert.deepEqual(p.column, fillColumn(1570, null));
+  assert.equal(p.debug.edgeErrPx, 0);
+  checkPages(p, fm, vp, safeMargins(486));
+  assert.deepEqual({ ...p, column: undefined, debug: undefined }, { ...oldPlan(ps, 1570, 486), column: undefined, debug: undefined }, 'the previous plan exactly');
+});
+
+test('planReading is deterministic and measures each size once', () => {
+  const ps = longest('high');
+  const a = readingPlan(ps, 1912, 914);
+  const b = readingPlan(ps, 1912, 914);
+  assert.deepEqual(a.p, b.p);
+  let calls = 0;
+  const measureFor = (col) => { const fm = fakeMeasure(ps.text, col); return (px, lh) => { calls++; return fm.measure(px, lh); }; };
+  planReading({ measureFor, viewportW: 1912, viewportH: 914, bottomReserve: 64, gradeBand: 'high', passagePitchPx: ps.fontPx * ps.lineHeight });
+  assert.ok(calls < 400, `measure calls ${calls}`);
 });

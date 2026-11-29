@@ -167,7 +167,9 @@ test('reading screen on a phone: "화면이 작아 측정할 수 없어요" inst
   const js = read('js/read.js');
   assert.match(js, /'s-setup', 's-small', 's-ready'/);
   assert.match(js, /screenSize\.phoneRefusal\(\{ viewportW: window\.innerWidth, screenW: window\.screen\.width, screenH: window\.screen\.height \}\)\) return show\('s-small'\)/);
-  assert.match(js, /minViewportW: FILL\.MIN_VIEWPORT_W/, 'the fill-mode geometry guard is unchanged');
+  // the fill-mode 600 px rule is unchanged: read.js plans with planReading, which passes it to planFill
+  assert.match(js, /planReading\(\{/);
+  assert.match(read('js/fill.js'), /function planReading[\s\S]*minViewportW: MIN_VIEWPORT_W/, 'the fill-mode geometry guard is unchanged');
 });
 
 test('reading screen: a phone sees s-small on load and again at the top of 시작 (QA C6)', () => {
