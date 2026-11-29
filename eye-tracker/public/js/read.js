@@ -16,6 +16,7 @@
 
   let child = null;
   let passages = [];
+  let pool = null; // academy pool: the passage-suggestions answer (unread 새 지문 of one level), or null
   let passage = null;
   let capture = null;
   let screenAtStart = null;
@@ -57,10 +58,70 @@
   window.addEventListener('pagehide', stopCamera);
 
   // ---- setup ------------------------------------------------------------------------------
+  // Passage source. 기준 지문: the band's fixed reference passages (full text in the list). 새 지문:
+  // with the academy pool, a 수준 select and up to 20 unread suggestions for this child (titles
+  // only; the chosen passage's text is fetched at start); without it, the band's sample passages.
+  const hasPool = () => Boolean(pool && pool.levels.some((l) => l.count > 0));
+
   function fillPassageSelect() {
     const kind = document.querySelector('input[name="kind"]:checked').value;
-    $('passage-select').replaceChildren(
-      ...passages.filter((p) => p.kind === kind).map((p) => h('option', { value: p.id }, p.title)));
+    const fromPool = kind === 'new' && hasPool();
+    $('level-field').hidden = !fromPool;
+    $('pool-actions').hidden = !fromPool;
+    const list = fromPool ? pool.items : passages.filter((p) => p.kind === kind && !p.level);
+    $('passage-select').replaceChildren(...list.map((p) => h('option', { value: p.id }, p.title)));
+    if (!fromPool) return;
+    $('level-select').replaceChildren(...pool.levels.filter((l) => l.count > 0).map((l) => h('option', { value: l.level }, `${l.label} (안 읽은 글 ${l.unread}개)`)));
+    $('level-select').value = pool.level;
+    $('more-passages').disabled = pool.total <= pool.items.length;
+    $('pool-note').textContent = pool.total === 0
+      ? '이 수준의 글은 모두 읽었어요. 다른 수준을 골라 주세요.'
+      : `안 읽은 글 ${pool.total}개 가운데 ${pool.offset + 1}~${pool.offset + pool.items.length}번째예요.`;
+  }
+
+  async function loadSuggestions(level, offset = 0) {
+    const qs = new URLSearchParams({ offset: String(offset) });
+    if (level) qs.set('level', level);
+    return api.get(`/api/children/${child.id}/passage-suggestions?${qs}`);
+  }
+
+  async function showSuggestions(level, offset) {
+    for (const id of ['level-select', 'more-passages', 'passage-select']) $(id).disabled = true;
+    try {
+      pool = await loadSuggestions(level, offset);
+      setupError('');
+    } catch (err) {
+      setupError(`지문 목록을 불러오지 못했어요. ${err.message}`);
+    }
+    for (const id of ['level-select', 'passage-select']) $(id).disabled = false;
+    fillPassageSelect();
+  }
+
+  // 다른 지문 보기: the next suggestions in this child's order, back to the first after the last.
+  function onMorePassages() {
+    const next = pool.offset + pool.items.length;
+    showSuggestions(pool.level, next >= pool.total ? 0 : next);
+  }
+
+  // A student has no choice UI: the first unread suggestion at the band's usual level (the server
+  // picks it: elem_45 / mid_12 / mid3_high1, else the first level with unread passages).
+  function chooseForStudent() {
+    if (document.documentElement.dataset.role !== 'student' || !hasPool() || pool.items.length === 0) return;
+    document.querySelector('input[name="kind"][value="new"]').checked = true;
+    fillPassageSelect();
+    $('passage-select').value = pool.items[0].id;
+    for (const id of ['kind-choice', 'level-field', 'passage-field', 'pool-actions']) $(id).hidden = true;
+    $('student-passage-title').textContent = pool.items[0].title;
+    $('student-passage').hidden = false;
+  }
+
+  // The chosen passage with its text: from the list (reference and sample passages), or fetched
+  // for this one pool passage, shown with the child's band font size.
+  async function chosenPassage(id) {
+    const listed = passages.find((p) => p.id === id && typeof p.text === 'string');
+    if (listed) return listed;
+    if (!id) return null;
+    return api.get(`/api/passages/${encodeURIComponent(id)}?gradeBand=${encodeURIComponent(child.gradeBand)}`);
   }
 
   function setupError(text) {
@@ -191,7 +252,15 @@
   async function onStart() {
     setupError('');
     if (phoneRefused()) return show('s-small');
-    passage = passages.find((p) => p.id === $('passage-select').value);
+    $('start').disabled = true;
+    try {
+      passage = await chosenPassage($('passage-select').value);
+    } catch (err) {
+      passage = null;
+      $('start').disabled = false;
+      return setupError(`지문을 불러오지 못했어요. 다시 눌러 주세요. (${err.message})`);
+    }
+    $('start').disabled = false;
     if (!passage) return setupError('지문을 선택해 주세요.');
     fillMode = document.querySelector('input[name="size"]:checked').value === 'fill';
     practiceOn = $('practice').checked;
@@ -312,13 +381,17 @@
       if (!child) return showError('아이를 찾을 수 없습니다', '아이 목록에서 다시 선택해 주세요.');
       if (!child.consentDate) return show('s-consent');
       passages = await api.get(`/api/passages?gradeBand=${encodeURIComponent(child.gradeBand)}`);
+      pool = await loadSuggestions().catch(() => null); // no pool (or an older server): sample passages
     } catch (err) {
       return showError('불러오지 못했습니다', err.message);
     }
     $('child-code').textContent = child.code;
     $('child-line').textContent = `이니셜 ${child.initials} · ${GRADE_LABEL[child.gradeBand] || ''} · 동의일 ${child.consentDate}`;
     fillPassageSelect();
+    chooseForStudent();
     for (const r of document.querySelectorAll('input[name="kind"]')) r.addEventListener('change', fillPassageSelect);
+    $('level-select').addEventListener('change', () => showSuggestions($('level-select').value, 0));
+    $('more-passages').addEventListener('click', onMorePassages);
     $('start').addEventListener('click', onStart);
     $('calibrate').addEventListener('click', onCalibrate);
     $('begin').addEventListener('click', onBegin);

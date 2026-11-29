@@ -1,6 +1,6 @@
 'use strict';
 const express = require('express');
-const { GRADE_BANDS, listPassages } = require('../passages');
+const { GRADE_BANDS, listPassages, getPassage } = require('../passages');
 const { audit } = require('../audit');
 const { toCsv } = require('../csv');
 const { isReferenceOnly } = require('../metrics');
@@ -304,14 +304,25 @@ function createChildrenRouter({ db, now }) {
 }
 
 // A student session reaches this only for its own grade band (guard in app.js).
+// GET / lists a band: the reference and sample passages in full, pool passages as metadata only.
+// GET /:id is one passage with its text; ?gradeBand= picks the band whose font size it is shown
+// with (a pool passage can be in two bands) and must be a band the passage is in. A student
+// always reads with its own band and gets 404 for a passage of another band.
 function createPassagesRouter() {
   const router = express.Router();
+  const badBand = (res) => res.status(400).json({ error: `gradeBand must be one of ${GRADE_BANDS.join('|')}` });
   router.get('/', (req, res) => {
     const { gradeBand } = req.query;
-    if (typeof gradeBand !== 'string' || !GRADE_BANDS.includes(gradeBand)) {
-      return res.status(400).json({ error: `gradeBand must be one of ${GRADE_BANDS.join('|')}` });
-    }
+    if (typeof gradeBand !== 'string' || !GRADE_BANDS.includes(gradeBand)) return badBand(res);
     res.json(listPassages(gradeBand));
+  });
+  router.get('/:id', (req, res) => {
+    const { gradeBand } = req.query;
+    if (gradeBand !== undefined && (typeof gradeBand !== 'string' || !GRADE_BANDS.includes(gradeBand))) return badBand(res);
+    if (req.student && gradeBand !== undefined && gradeBand !== req.student.gradeBand) return res.status(404).json(NOT_FOUND);
+    const p = getPassage(req.params.id, req.student ? req.student.gradeBand : gradeBand);
+    if (!p) return res.status(404).json(NOT_FOUND);
+    res.json(p);
   });
   return router;
 }

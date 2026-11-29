@@ -67,7 +67,7 @@ ssh -p 65002 <Hostinger 사용자>@<Hostinger IP> $cmd   # 81 바이트
 - Cloudflare의 `dahim.kr` 영역에서 `reading` A 레코드가 읽기 서버 IP를 가리키고, **프록시는 끈 상태(DNS only)**입니다. 프록시를 켜려면 Cloudflare SSL 모드를 Full(strict)로 해야 합니다.
 
 ## 9. 지문
-- 지금은 샘플 지문(초·중·고 각 3개)이 들어 있습니다.
+- 저장소에는 샘플 지문(초·중·고 각 3개)만 있습니다. 학원 지문 풀(`ebs_passages_simplified`) 연결 방법은 `docs/passages.md`를 보세요(서버에서 `data/passages.local.json`을 만들고 `.env`의 `PASSAGES_FILE`로 고릅니다. 실제 지문은 저장소에 올리지 않습니다).
 - 학원 DB의 지문 테이블: 내신 `neasin_passages`(고등부용, 수준이 높음), EBS 쉬운 변문 `ebs_passages_simplified`(수준 LV1~LV4: 초1~3, 초4~6, 중1~2, 중3~고1). **연결은 아직 안 했습니다.**
 - 내보내기 페이지 `question_bank_neasin/api/reading_passages_export.php`(원장 전용, 읽기 전용)를 올려 두었습니다. `?mode=tables`로 테이블·값 목록을, `?mode=export&table=...`로 지문 파일을 받습니다. `mode=tables` 결과를 아직 받지 못했습니다.
 

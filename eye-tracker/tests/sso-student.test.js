@@ -32,7 +32,7 @@ test('student session: the route matrix', async (t) => {
   const share = await (await call(srv, 'POST', `/api/sessions/${ownSession.id}/share`, teacher, {})).json();
   const student = await srv.ssoAs('student', '0123');
 
-  await t.test('allowed: /api/me, own-band passages, own upload (id only, no scores), logout', async () => {
+  await t.test('allowed: /api/me, own-band passages, own upload (id only, no scores), own suggestions', async () => {
     const me = await call(srv, 'GET', '/api/me', student);
     assert.equal(me.status, 200);
     assert.equal((await me.json()).role, 'student');
@@ -44,6 +44,15 @@ test('student session: the route matrix', async (t) => {
     const body = await up.json();
     assert.deepEqual(Object.keys(body), ['id'], 'a student sees no scores');
     assert.equal(srv.db.prepare('SELECT child_id FROM read_sessions WHERE id = ?').get(body.id).child_id, own.id);
+    // own child's unread suggestions (no pool in the repo data: every level is empty) and one passage of its band
+    const sug = await call(srv, 'GET', `/api/children/${own.id}/passage-suggestions`, student);
+    assert.equal(sug.status, 200);
+    const s = await sug.json();
+    assert.deepEqual(s.items, []);
+    assert.ok(s.levels.every((l) => l.count === 0));
+    const one = await call(srv, 'GET', '/api/passages/el-ref-sparrow', student);
+    assert.equal(one.status, 200);
+    assert.equal((await one.json()).id, 'el-ref-sparrow');
   });
 
   const denied = [
@@ -64,6 +73,12 @@ test('student session: the route matrix', async (t) => {
     ['POST', `/api/sessions/${ownSession.id}/share`, {}],
     ['GET', `/api/sessions/${ownSession.id}/shares`],
     ['DELETE', `/api/share/${share.token}`],
+    ['GET', `/api/children/${other.id}/passage-suggestions`],
+    ['GET', '/api/children/999999/passage-suggestions'],
+    ['POST', `/api/children/${own.id}/passage-suggestions`, {}],
+    ['GET', '/api/passages/mid-ref-library'],
+    ['GET', '/api/passages/el-ref-sparrow?gradeBand=middle'],
+    ['DELETE', '/api/passages/el-ref-sparrow'],
     ['GET', '/api/passages?gradeBand=middle'],
     ['GET', '/api/passages?gradeBand=high'],
     ['GET', '/api/passages'],

@@ -68,7 +68,7 @@ GET /sso (읽기 시선 기록, server/routes/sso.js)
 - 선생님은 자기가 맡은(만든) 아이만 봅니다(변경 없음). 남의 아이는 언제나 같은 404.
 - 원장이 다른 사람 담당 아이에 쓰기를 하면 모두 감사 기록 `director.cross_write`(대상, 동작, 원래 담당자)가 남습니다.
   담당자 바꾸기 `PATCH /api/children/:id {teacherId}`는 원장만 할 수 있고 `child.reassign`으로 기록됩니다.
-- 학생은 자기 아이의 측정만 합니다: `GET /api/me`, 자기 학년대의 `GET /api/passages`, `POST /api/children/<자기 아이>/sessions`(응답은 id만, 점수 없음),
+- 학생은 자기 아이의 측정만 합니다: `GET /api/me`, 자기 학년대의 `GET /api/passages`와 `GET /api/passages/<자기 학년대 지문>`, `GET /api/children/<자기 아이>/passage-suggestions`(안 읽은 새 지문, docs/passages.md), `POST /api/children/<자기 아이>/sessions`(응답은 id만, 점수 없음),
   `POST /api/logout`, 그리고 `/read.html`과 그 파일들. 그 밖의 모든 API는 403/404이고 데이터가 없습니다. 다른 화면(.html)을 열면 자기 측정 화면으로 돌려보냅니다.
   동의일이 없는 아이는 기존 동의 필요 화면이 나오고 업로드는 403입니다.
 - 아이와 다힘 학생 연결: `externalStudentId`(최대 32자, 앞뒤 공백 제거, 전체 아이 중 하나만). 학생 이름은 저장하지 않습니다.

@@ -30,6 +30,8 @@ async function main() {
   const config = loadConfig(process.env);
   await bootstrap(db, config, process.env);
   const port = Number(process.env.PORT) || 3000;
+  const { poolSize } = require('./passages');
+  console.log(`passages: ${poolSize} pool passages${process.env.PASSAGES_FILE ? ` from ${process.env.PASSAGES_FILE}` : ' (repo sample set)'}`);
   createApp({ db, config }).listen(port, () => console.log(`listening on :${port}`));
 }
 

@@ -55,7 +55,13 @@
         <label class="choice"><input type="radio" name="kind" value="reference" checked> 기준 지문 (추이 비교용)</label>
         <label class="choice"><input type="radio" name="kind" value="new"> 새 지문</label>
       </fieldset>
-      <label class="select-field">지문 고르기 <select id="passage-select"></select></label>
+      <label id="level-field" class="select-field" hidden>수준 <select id="level-select"></select></label>
+      <label id="passage-field" class="select-field">지문 고르기 <select id="passage-select"></select></label>
+      <div id="pool-actions" class="pool-actions" hidden>
+        <button id="more-passages" type="button" class="secondary">다른 지문 보기</button>
+        <p id="pool-note" class="pool-note" role="status"></p>
+      </div>
+      <p id="student-passage" class="student-passage" hidden><span class="student-passage-label">오늘 읽을 글</span><strong id="student-passage-title"></strong></p>
     </div>
     <div class="setup-card">
       <fieldset id="size-choice">

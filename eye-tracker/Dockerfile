@@ -19,6 +19,10 @@ COPY public ./public
 # passages.json is code (the passage set), not user data: it lives in the image. The SQLite
 # volume is mounted one level deeper (/app/data/db) so it never shadows this file.
 COPY data/passages.json ./data/passages.json
+# The academy passage pool (scripts/import-passages.js, docs/passages.md) is built on the server as
+# data/passages.local.json: git-ignored, never committed. Copied when present (the glob always
+# matches passages.json, so the build never fails without it); PASSAGES_FILE in .env selects it.
+COPY data/passages*.json ./data/
 
 # Owned by the non-root user so a fresh named volume mounted here is writable.
 RUN mkdir -p /app/data/db && chown -R node:node /app/data

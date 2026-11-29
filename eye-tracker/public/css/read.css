@@ -87,6 +87,16 @@ label.select-field select {
   width: 100%; min-height: 48px; padding: var(--space-12) var(--space-16); font-size: 16px; font-weight: 400;
   border-radius: var(--radius-md); border: 2px solid var(--primary); background: var(--primary-subtle);
 }
+/* 새 지문 from the academy pool: 다른 지문 보기 and its note; a student sees only the chosen title. */
+.pool-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-16); }
+.pool-actions button { min-height: 44px; font-size: 16px; }
+.pool-note { flex: 1 1 200px; margin: 0; font-size: 14px; line-height: 1.5; color: var(--text-muted); }
+.student-passage {
+  display: flex; flex-direction: column; gap: var(--space-4); margin: 0; padding: var(--space-12) var(--space-16);
+  background: var(--primary-subtle); border-radius: var(--radius-md);
+}
+.student-passage-label { font-size: 14px; line-height: 1.5; font-weight: 700; color: var(--text-muted); }
+.student-passage strong { font-size: 20px; line-height: 1.4; color: var(--text); }
 #setup-error { margin: 0; }
 .setup-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-16); }
 
