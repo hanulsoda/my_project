@@ -10,15 +10,15 @@ if ($path === '' || !is_file($path)) { fwrite(STDERR, "usage: php add-menu-link.
 $src = file_get_contents($path);
 if ($src === false) { fwrite(STDERR, "cannot read $path\n"); exit(2); }
 if (strpos($src, "/reading_go.php") !== false) { echo "ALREADY: the menu link is already in $path (nothing changed)\n"; exit(0); }
-$anchor = "['l'=>'리드인 도서 라이브러리','i'=>'fa-books','h'=>'/admin/readin_books.php'],";
-$count = substr_count($src, $anchor);
-if ($count !== 1) { fwrite(STDERR, "STOP: expected the 리드인 line exactly once, found $count. Nothing changed.\n"); exit(3); }
-$pos = strpos($src, $anchor);
-$lineStart = strrpos(substr($src, 0, $pos), "\n");
-$indent = substr($src, $lineStart + 1, $pos - $lineStart - 1);
-if (trim($indent) !== '') { fwrite(STDERR, "STOP: unexpected text before the anchor on its line. Nothing changed.\n"); exit(3); }
+// Find the menu line by its LABEL (the link address of that line may differ between versions of the site).
+$re = '/^([ \t]*)\[\'l\'=>\'리드인 도서 라이브러리\'[^\n]*\],[^\n]*$/mu';
+$count = preg_match_all($re, $src, $m, PREG_OFFSET_CAPTURE);
+if ($count !== 1) { fwrite(STDERR, "STOP: expected the 리드인 도서 라이브러리 menu line exactly once, found " . (int)$count . ". Nothing changed.\n"); exit(3); }
+$lineEnd = $m[0][0][1] + strlen($m[0][0][0]);
+$indent = $m[1][0][0];
 $line = $indent . "['l'=>'읽기 시선 기록','i'=>'fa-eye','h'=>'/reading_go.php'],";
-$new = substr($src, 0, $pos + strlen($anchor)) . "\n" . $line . substr($src, $pos + strlen($anchor));
+$new = substr($src, 0, $lineEnd) . "\n" . $line . substr($src, $lineEnd);
+$pos = $m[0][0][1];
 if ($dry) { echo "DRY RUN: would insert after line " . (substr_count(substr($src, 0, $pos), "\n") + 1) . ":\n$line\n"; exit(0); }
 $bak = $path . '.bak_' . date('Ymd_His') . '_menu';
 if (!copy($path, $bak)) { fwrite(STDERR, "cannot write the backup $bak. Nothing changed.\n"); exit(4); }
