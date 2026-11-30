@@ -1,7 +1,7 @@
 <?php
 // add-menu-link.php - adds "읽기 시선 기록" under 학습관리 > 독법·읽기, right after "리드인 도서 라이브러리"
 // in the academy's admin_header.php. Safe by design: makes a backup first, writes nothing if the line is
-// already there or the anchor line is missing, checks the PHP syntax and RESTORES the backup on failure.
+// already there or the anchor line is missing, checks the PHP syntax before replacing the file (the original is only replaced once the new text parses).
 // Usage (on the academy server, CLI):  php add-menu-link.php /path/to/admin_header.php [--dry-run]
 declare(strict_types=1);
 $path = $argv[1] ?? '';
@@ -24,7 +24,9 @@ $bak = $path . '.bak_' . date('Ymd_His') . '_menu';
 if (!copy($path, $bak)) { fwrite(STDERR, "cannot write the backup $bak. Nothing changed.\n"); exit(4); }
 $tmp = $path . '.tmp_menu';
 if (file_put_contents($tmp, $new) === false) { fwrite(STDERR, "cannot write the temp file. Nothing changed.\n"); exit(4); }
-exec('php -l ' . escapeshellarg($tmp) . ' 2>&1', $out, $rc);
-if ($rc !== 0) { @unlink($tmp); fwrite(STDERR, "STOP: syntax check failed, original untouched:\n" . implode("\n", $out) . "\n"); exit(5); }
+// Syntax check inside PHP (the host may disable exec()): token_get_all with TOKEN_PARSE throws ParseError.
+try { token_get_all($new, TOKEN_PARSE); }
+catch (ParseError $e) { @unlink($tmp); fwrite(STDERR, "STOP: syntax check failed, original untouched: " . $e->getMessage() . " (line " . $e->getLine() . ")\n"); exit(5); }
+@chmod($tmp, fileperms($path) & 0777);
 if (!rename($tmp, $path)) { @unlink($tmp); fwrite(STDERR, "cannot replace the file. Nothing changed.\n"); exit(4); }
 echo "OK: link added to $path\nbackup: $bak\nrestore: cp $bak $path\n";
