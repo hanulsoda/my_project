@@ -72,6 +72,12 @@ const MARKER_PATTERNS = [
 function countMarkers(s) {
   return MARKER_PATTERNS.reduce((n, re) => n + (s.match(re) || []).length, 0);
 }
+// Hanja glosses such as "기(氣)" or "(性卽理)": children read the passage aloud, so they only get in the way.
+// Only brackets that hold nothing but Hanja are removed; "(지)" style brackets are left alone.
+const HANJA_GLOSS = /\s?[(（][\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF·,\s]{1,12}[)）]/g;
+function stripHanjaGloss(s) {
+  return s.replace(HANJA_GLOSS, '');
+}
 function stripMarkers(s) {
   return MARKER_PATTERNS.reduce((t, re) => t.replace(re, ' '), s);
 }
@@ -108,7 +114,7 @@ const dedupeKey = (text) => text.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
 // Order matters: the first rule that fails is the reason reported.
 function cleanPassage(raw, { min = DEFAULTS.min, max = DEFAULTS.max } = {}) {
   if (typeof raw !== 'string' || !raw.trim()) return { reason: 'empty' };
-  const lines = toPlainLines(raw);
+  const lines = stripHanjaGloss(toPlainLines(raw));
   const markers = countMarkers(lines);
   if (markers > MAX_MARKERS) return { reason: 'markers' };
   const linesClean = stripMarkers(lines);
@@ -309,6 +315,7 @@ if (require.main === module) {
 }
 
 module.exports = {
+  stripHanjaGloss,
   cleanPassage, makeTitle, buildPool, bandStyleOf, mergeIntoBase, formatSummary, parseArgs, main,
   countMarkers, dedupeKey, quotedShare, spreadByLength, windowsFor, DEFAULTS, DEFAULT_WINDOWS,
 };

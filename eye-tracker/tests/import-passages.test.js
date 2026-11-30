@@ -34,6 +34,15 @@ test('cleanPassage: whitespace, HTML and entities', () => {
   assert.equal(c.text, c.text.trim());
 });
 
+test('cleanPassage: Hanja glosses are removed, other brackets stay', () => {
+  assert.equal(imp.stripHanjaGloss('조상(祖上)이 기(氣)와 이(理)를 말했다'), '조상이 기와 이를 말했다');
+  assert.equal(imp.stripHanjaGloss('성즉리(性卽理)는 (지) 표시와 (3) 쪽'), '성즉리는 (지) 표시와 (3) 쪽');
+  const c = imp.cleanPassage(`${prose(200)} 이를 기(氣)라고 합니다.`, { min: 100, max: 1100 });
+  assert.equal(c.reason, undefined);
+  assert.doesNotMatch(c.text, /[\u4E00-\u9FFF]|\(氣\)/);
+  assert.match(c.text, /이를 기라고 합니다/);
+});
+
 test('cleanPassage: markers are stripped when few and drop the passage when many', () => {
   const one = imp.cleanPassage(`① ${prose(300)}`);
   assert.ok(one.text && !one.text.includes('①'));
