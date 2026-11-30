@@ -12,6 +12,7 @@ const { createPasswordResetRouter } = require('./routes/password-reset');
 const { createSsoRouter } = require('./routes/sso');
 const { createPassageSuggestionsRouter } = require('./routes/passage-suggestions');
 const { createCalibrationRouter } = require('./routes/calibration');
+const { createCoachRouter } = require('./routes/coach');
 const { inBand } = require('./passages');
 
 // The legacy password flows. Unless ALLOW_PASSWORD_LOGIN=1 they answer 404 before any guard runs
@@ -99,6 +100,8 @@ function createApp({ db, now = Date.now, config = loadConfig(process.env) }) {
   app.use('/api/children/:id/sessions', childSessions);
   app.use('/api/children/:id/passage-suggestions', createPassageSuggestionsRouter({ db }));
   app.use('/api/children/:id/calibration-profile', createCalibrationRouter({ db, now }));
+  // Teacher/director only: NOT in the student allow-list above, so a student session never reaches it.
+  app.use('/api/children/:id/coach', createCoachRouter({ db }));
   app.use(express.json({ limit: '1mb' }));
 
   app.use('/api/admin', createAdminRouter({ db, now, config: cfg }));
