@@ -14,11 +14,11 @@ const finding = (id, extra = {}) => ({ id, text: `${id} 문장`, evidence: `${id
 
 test('coachView: need_more says the numbers are estimates and that more measuring is needed', () => {
   const v = coachView({ status: 'need_more', comparable: 1, excluded: 0, findings: [], progress: HOLD });
-  assert.deepEqual(Object.keys(v).sort(), ['note', 'progressLabel', 'rows', 'title']);
+  assert.deepEqual(Object.keys(v).sort(), ['note', 'partsLine', 'progressLabel', 'rows', 'title']);
   assert.equal(v.title, '읽기 코치');
   assert.ok(v.note.startsWith(NOTE));
   assert.ok(v.note.includes('측정이 더 필요해요'));
-  assert.doesNotMatch(v.note, /다른 기기/);
+  assert.doesNotMatch(v.note, /다른 화면 크기/);
   assert.deepEqual(v.rows, []);
   assert.equal(v.progressLabel, '판단하기엔 기록이 부족해요');
 });
@@ -41,14 +41,14 @@ test('coachView: two findings with progress better; trainings carried over', () 
   assert.equal(v.progressLabel, '나아지고 있어요');
 });
 
-test('coachView: other-device records that were left out are mentioned with their count', () => {
+test('coachView: other-screen-size records that were left out are mentioned with their count', () => {
   const v = coachView({ status: 'ok', comparable: 4, excluded: 2, findings: [], progress: HOLD });
   assert.ok(v.note.startsWith(NOTE));
-  assert.ok(v.note.includes('다른 기기 기록 2건은 비교에 쓰지 않았어요'));
+  assert.ok(v.note.includes('다른 화면 크기 기록 2건은 비교에 쓰지 않았어요'));
   assert.doesNotMatch(v.note, /측정이 더 필요해요/);
   const both = coachView({ status: 'need_more', comparable: 2, excluded: 1, findings: [], progress: HOLD });
-  assert.ok(both.note.includes('측정이 더 필요해요') && both.note.includes('다른 기기 기록 1건은 비교에 쓰지 않았어요'));
-  assert.doesNotMatch(coachView({ status: 'ok', comparable: 4, excluded: 0, findings: [], progress: HOLD }).note, /다른 기기/);
+  assert.ok(both.note.includes('측정이 더 필요해요') && both.note.includes('다른 화면 크기 기록 1건은 비교에 쓰지 않았어요'));
+  assert.doesNotMatch(coachView({ status: 'ok', comparable: 4, excluded: 0, findings: [], progress: HOLD }).note, /다른 화면 크기/);
 });
 
 test('coachView: a finding without a training keeps training null', () => {
@@ -64,8 +64,28 @@ test('coachView: progressLabel for each progress status', () => {
   assert.equal(label('better'), '나아지고 있어요');
   assert.equal(label('same'), '비슷해요');
   assert.equal(label('worse'), '조금 어려워졌어요');
+  assert.equal(label('mixed'), '부분마다 달라요');
   assert.equal(label('hold'), '판단하기엔 기록이 부족해요');
   assert.equal(label('surprise'), '판단하기엔 기록이 부족해요', 'an unknown status never shows a made-up verdict');
+});
+
+test('coachView: partsLine shows the three parts in words', () => {
+  const line = (parts) => coachView({ status: 'ok', comparable: 6, excluded: 0, findings: [], progress: { status: 'mixed', parts } }).partsLine;
+  assert.equal(line({ speed: 'better', regressions: 'same', skips: 'hold' }), '속도 나아짐 · 되돌아가기 비슷 · 건너뜀 판단 보류');
+  assert.equal(line({ speed: 'worse', regressions: 'better', skips: 'same' }), '속도 어려워짐 · 되돌아가기 나아짐 · 건너뜀 비슷');
+  assert.equal(line({ speed: 'hold', regressions: 'hold', skips: 'hold' }), '속도 판단 보류 · 되돌아가기 판단 보류 · 건너뜀 판단 보류');
+  // an unknown or missing value for one part reads as "판단 보류", never a made-up word
+  assert.equal(line({ speed: 'better', regressions: 'surprise' }), '속도 나아짐 · 되돌아가기 판단 보류 · 건너뜀 판단 보류');
+});
+
+test('coachView: partsLine is an empty string, and never throws, without usable parts', () => {
+  for (const bad of [null, undefined, {}, 'x', 7, { progress: null }, { progress: {} }, { progress: { status: 'ok' } },
+    { progress: { parts: null } }, { progress: { parts: 'nope' } }, { progress: { parts: [] } }, { progress: { parts: [1, 2, 3] } }, { progress: { parts: {} } },
+    { progress: { parts: { toString: 1, constructor: 2 } } }]) {
+    let v;
+    assert.doesNotThrow(() => { v = coachView(bad); });
+    assert.equal(v.partsLine, '', JSON.stringify(bad));
+  }
 });
 
 test('coachView: only an academy path (one leading /) stays a link target', () => {
@@ -111,6 +131,9 @@ test('children page: the panel is built in the staff-only detail view, fetched o
   assert.match(block, /target: '_blank'/);
   assert.match(block, /rel: 'noopener'/);
   assert.match(block, /siteHeader\.SITE/, 'training paths belong to the academy site (dahim.kr), not this tool\'s host');
+  assert.match(block, /v\.partsLine[\s\S]*t-coach-parts/, 'the parts line is drawn under the tag');
+  assert.match(block, /console\.warn\('\[Coach\]/, 'a failed render is logged, not silent');
+  assert.match(block, /\.filter\(Boolean\)/, 'no null child ever reaches replaceChildren');
   // a failed or slow coach request must not stop or delay the rest of the page
   assert.match(js, /coachPromise[\s\S]*\.catch\(/);
   assert.match(js, /box\.replaceChildren\(\.\.\.\[[\s\S]*coach\.panel/);

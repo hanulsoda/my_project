@@ -274,8 +274,11 @@
     better: '나아지고 있어요',
     same: '비슷해요',
     worse: '조금 어려워졌어요',
+    mixed: '부분마다 달라요',
     hold: '판단하기엔 기록이 부족해요',
   };
+  const PART_NAME = [['speed', '속도'], ['regressions', '되돌아가기'], ['skips', '건너뜀']];
+  const PART_WORD = { better: '나아짐', same: '비슷', worse: '어려워짐', hold: '판단 보류' };
   const ACADEMY_PATH = /^\/(?:[^\s\\/][^\s\\]*)?$/;
   const str = (v) => (typeof v === 'string' ? v : '');
 
@@ -284,11 +287,22 @@
     return { name: t.name, href: typeof t.href === 'string' && ACADEMY_PATH.test(t.href) ? t.href : null };
   }
 
+  // "속도 나아짐 · 되돌아가기 비슷 · 건너뜀 판단 보류": the numbers' words behind the overall tag.
+  // Empty when `parts` is missing or odd; one unknown value reads as "판단 보류".
+  function coachPartsLine(parts) {
+    if (!parts || typeof parts !== 'object' || Array.isArray(parts)) return '';
+    if (!PART_NAME.some(([key]) => Object.hasOwn(parts, key))) return '';
+    return PART_NAME.map(([key, name]) => {
+      const v = Object.hasOwn(parts, key) ? parts[key] : null;
+      return `${name} ${Object.hasOwn(PART_WORD, v) ? PART_WORD[v] : PART_WORD.hold}`;
+    }).join(' · ');
+  }
+
   function coachView(coach) {
     const c = coach && typeof coach === 'object' ? coach : {};
     const notes = [COACH_NOTE];
     if (c.status !== 'ok') notes.push('측정이 더 필요해요.');
-    if (Number.isInteger(c.excluded) && c.excluded > 0) notes.push(`다른 기기 기록 ${c.excluded}건은 비교에 쓰지 않았어요.`);
+    if (Number.isInteger(c.excluded) && c.excluded > 0) notes.push(`다른 화면 크기 기록 ${c.excluded}건은 비교에 쓰지 않았어요.`);
     const status = c.progress && typeof c.progress === 'object' ? c.progress.status : null;
     return {
       title: '읽기 코치',
@@ -297,6 +311,7 @@
         .filter((f) => f && typeof f === 'object' && str(f.text))
         .map((f) => ({ text: f.text, evidence: str(f.evidence), training: coachTraining(f.training) })),
       progressLabel: Object.hasOwn(PROGRESS_LABEL, status) ? PROGRESS_LABEL[status] : PROGRESS_LABEL.hold,
+      partsLine: coachPartsLine(c.progress && typeof c.progress === 'object' ? c.progress.parts : null),
     };
   }
 

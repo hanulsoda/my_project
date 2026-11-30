@@ -696,7 +696,7 @@
   // is built hidden and fills in when GET /api/children/:id/coach answers; if that request fails
   // (or the answer is unusable) the panel simply stays hidden and the rest of the page is unaffected.
   // Training paths are paths on the academy site (dahim.kr), not on this tool's host.
-  const COACH_PROGRESS_TAG = { better: 'ok', worse: 'warn', same: 'info' };
+  const COACH_PROGRESS_TAG = { better: 'ok', worse: 'warn', same: 'info', mixed: 'info' };
   function coachRow(row) {
     const li = h('li', { class: 't-coach-row' },
       h('p', { class: 't-coach-text' }, row.text),
@@ -725,9 +725,17 @@
         : h('p', { class: 't-coach-empty' }, coach.status === 'ok'
           ? '지금은 따로 짚을 점이 보이지 않아요.'
           : '비슷한 화면에서 잰 신뢰 기록이 더 쌓이면 코치가 살펴봐요.');
-      panel.replaceChildren(head, h('p', { class: 't-coach-note' }, icon('info', 14), h('span', {}, v.note)), body);
+      panel.replaceChildren(...[
+        head,
+        v.partsLine ? h('p', { class: 't-coach-parts' }, v.partsLine) : null,
+        h('p', { class: 't-coach-note' }, icon('info', 14), h('span', {}, v.note)),
+        body,
+      ].filter(Boolean));
       panel.hidden = false;
-    }).catch(() => { panel.hidden = true; });
+    }).catch((err) => {
+      console.warn('[Coach] panel could not be drawn:', err && err.message ? err.message : err);
+      panel.hidden = true;
+    });
     return { panel };
   }
 

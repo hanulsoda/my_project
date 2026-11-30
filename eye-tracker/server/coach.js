@@ -8,6 +8,9 @@
 // - Only `reliable` sessions count. Reference-only (참고용) sessions are ignored everywhere.
 // - Only sessions on a similar screen as the newest reliable session are compared.
 // - Line level only: nothing here claims to know which word a child struggled with.
+// - Speed (wpm) is only compared between reference sessions of the SAME passage: the latest
+//   reference session's passage decides (there is one reference passage per grade band, so a band
+//   change starts a new baseline; sessions without a `passageId` count as one passage).
 // - The "same screen" rule is the one used for reusing a stored posture (width and height each
 //   within SCREEN_DIFF_RATIO).
 
@@ -20,6 +23,7 @@ const COACH = Object.freeze({
   SLOW_RATIO: 0.75, // latest reference wpm <= this x median of the earlier reference wpm
   LONG_LINE_RATE: 0.25, // lines with a long dwell per line read
   CHANGE_RATIO: 0.15, // progress: a relative change under this counts as "same"
+  MIN_RATE_DELTA: 0.05, // progress, rate parts: an absolute change under this per line counts as "same"
   SCREEN_DIFF_RATIO: 0.15, // width and height each within this of the reference screen
 });
 
@@ -95,9 +99,18 @@ function sameScreen(a, b) {
   return Math.abs(aw - bw) / bw <= COACH.SCREEN_DIFF_RATIO && Math.abs(ah - bh) / bh <= COACH.SCREEN_DIFF_RATIO;
 }
 
-// Only on reference passages (wpm varies a lot between passages). Not limited to the latest RECENT.
-function slowFinding(comparable) {
+// The reference sessions that share the LATEST reference session's passage (wpm differs a lot
+// between passages, and a child who moves up a grade band reads a harder reference passage).
+function sameRefPassage(comparable) {
   const refs = comparable.filter((s) => s.kind === 'reference');
+  if (!refs.length) return [];
+  const id = refs[refs.length - 1].passageId ?? null;
+  return refs.filter((s) => (s.passageId ?? null) === id);
+}
+
+// Only on reference passages, one passage at a time. Not limited to the latest RECENT.
+function slowFinding(comparable) {
+  const refs = sameRefPassage(comparable);
   if (!refs.length) return null;
   const latest = num(refs[refs.length - 1].metrics.wpm);
   const earlier = refs.slice(0, -1).map((s) => num(s.metrics.wpm)).filter((w) => w !== null);
@@ -136,8 +149,12 @@ function findingsFor(comparable) {
 }
 
 // Recent window vs the window before it. `higherIsBetter`: speed; the two rates are the opposite.
-function compare(prev, recent, higherIsBetter) {
+// `minDelta` (the rate parts only): an absolute change under it is "same", whatever the relative
+// change (this also covers prev === 0: one extra regression on a long passage is noise). The
+// 1e-9 only keeps a change of exactly 0.05 from slipping under it through floating point.
+function compare(prev, recent, higherIsBetter, minDelta = 0) {
   if (prev === null || recent === null) return 'hold';
+  if (minDelta > 0 && Math.abs(recent - prev) < minDelta - 1e-9) return 'same';
   if (prev === 0) {
     if (recent === 0) return 'same';
     return higherIsBetter ? 'better' : 'worse';
@@ -157,8 +174,9 @@ function progressFor(comparable) {
 
   const medianOf = (sessions, pick) => median(sessions.map((s) => pick(s.metrics)).filter((v) => v !== null));
 
-  // Speed: reference passages only, at least 2 in each window.
-  const refWpm = (sessions) => sessions.filter((s) => s.kind === 'reference')
+  // Speed: reference sessions of the latest reference passage only, at least 2 in each window.
+  const sharedRefs = new Set(sameRefPassage(comparable));
+  const refWpm = (sessions) => sessions.filter((s) => sharedRefs.has(s))
     .map((s) => num(s.metrics.wpm)).filter((w) => w !== null);
   const rw = refWpm(recent);
   const pw = refWpm(prev);
@@ -166,18 +184,26 @@ function progressFor(comparable) {
 
   const parts = {
     speed,
-    regressions: compare(medianOf(prev, regressionRate), medianOf(recent, regressionRate), false),
-    skips: compare(medianOf(prev, skipRate), medianOf(recent, skipRate), false),
+    regressions: compare(medianOf(prev, regressionRate), medianOf(recent, regressionRate), false, COACH.MIN_RATE_DELTA),
+    skips: compare(medianOf(prev, skipRate), medianOf(recent, skipRate), false, COACH.MIN_RATE_DELTA),
   };
   const values = Object.values(parts);
+  const better = values.includes('better');
+  const worse = values.includes('worse');
   let status = 'same';
-  if (values.includes('worse')) status = 'worse';
-  else if (values.includes('better')) status = 'better';
+  if (better && worse) status = 'mixed';
+  else if (worse) status = 'worse';
+  else if (better) status = 'better';
   else if (values.every((v) => v === 'hold')) status = 'hold';
   return { status, parts };
 }
 
-// sessions: oldest first, `{ id, kind: 'reference'|'new', startedAt, screen: {w,h}, metrics }`,
+// Progress contract: `{ status: 'better'|'same'|'worse'|'mixed'|'hold', parts: { speed, regressions,
+// skips } }`, each part 'better'|'same'|'worse'|'hold'. Status: some part worse and none better is
+// 'worse'; some better and none worse is 'better'; one of each is 'mixed' (never 'worse': we do not
+// say more than the data supports); every part 'hold' is 'hold'; anything else is 'same'.
+//
+// sessions: oldest first, `{ id, kind: 'reference'|'new', passageId?, startedAt, screen: {w,h}, metrics }`,
 // metrics as returned by applyQualityRule. Returns
 // `{ status: 'ok'|'need_more', comparable, excluded, findings, progress }`.
 function coachFor(sessions) {

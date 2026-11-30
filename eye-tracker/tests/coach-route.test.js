@@ -133,6 +133,47 @@ test('GET /api/children/:id/coach', async (t) => {
     assert.deepEqual(body.findings, []);
   });
 
+  await t.test('a change of reference passage (grade band) is not read as slower reading', async () => {
+    const childBand = await mk(teacherA, { code: 'CB', initials: 'BB' });
+    const putOn = (passage, k, wpm) => srv.db.prepare(
+      `INSERT INTO read_sessions (child_id, passage_id, kind, started_at, screen_w, screen_h, words_json, samples_json, metrics_json)
+       VALUES (?, ?, 'reference', ?, 1280, 720, '[]', '[]', ?)`,
+    ).run(childBand.id, passage, srv.clock.t - (20 - k) * DAY, JSON.stringify(reliable({ regressions: 0, wpm })));
+    for (let k = 0; k < 3; k += 1) putOn('el-ref-sparrow', k, 150);
+    for (let k = 3; k < 5; k += 1) putOn('mid-ref-other', k, 90);
+    const body = await (await coach(teacherA, childBand.id)).json();
+    assert.equal(body.status, 'ok');
+    assert.ok(!body.findings.some((f) => f.id === 'slow'), 'a harder passage must not look like slow reading');
+    // the same child reading the SAME passage clearly slower is still reported
+    putOn('mid-ref-other', 5, 40);
+    putOn('mid-ref-other', 6, 40);
+    const slower = await (await coach(teacherA, childBand.id)).json();
+    assert.ok(slower.findings.some((f) => f.id === 'slow'));
+    assert.deepEqual(body.progress.parts.speed, 'hold');
+  });
+
+  await t.test('an unexpected failure inside the coach gives a safe need_more body, not a crash', async () => {
+    const coachModule = require('../server/coach');
+    const real = coachModule.coachFor;
+    coachModule.coachFor = () => { throw new Error('boom'); };
+    const realErr = console.error;
+    const logged = [];
+    console.error = (...a) => logged.push(a.join(' '));
+    try {
+      const res = await coach(teacherA, childA.id);
+      assert.equal(res.status, 200);
+      const body = await res.json();
+      assert.equal(body.status, 'need_more');
+      assert.deepEqual(body.findings, []);
+      assert.equal(body.progress.status, 'hold');
+      assert.ok(logged.some((l) => l.startsWith('[Coach]')));
+      assert.ok(!logged.some((l) => l.includes('at ')), 'no stack in the log');
+    } finally {
+      coachModule.coachFor = real;
+      console.error = realErr;
+    }
+  });
+
   await t.test('parent report and csv export never contain coach text', async () => {
     const body = await (await coach(teacherA, childA.id)).json();
     assert.ok(body.findings.length > 0);

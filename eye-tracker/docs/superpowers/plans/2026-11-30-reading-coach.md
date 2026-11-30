@@ -180,7 +180,7 @@
 
 **Interfaces:**
 - Consumes: Task 2의 `GET /api/children/:id/coach` 응답.
-- Produces: `coachView(coach) -> { title:string, note:string, rows:[{ text:string, evidence:string, training:{name,href}|null }], progressLabel:string }`. `note`는 항상 `'숫자는 추정이에요. 선생님이 아이를 보며 함께 판단해 주세요.'`로 시작하고, `need_more`이면 `'측정이 더 필요해요'`, `excluded>0`이면 `다른 기기 기록 N건은 비교에 쓰지 않았어요`를 덧붙인다. `progressLabel`: `better→'나아지고 있어요'`, `same→'비슷해요'`, `worse→'조금 어려워졌어요'`, `hold→'판단하기엔 기록이 부족해요'`.
+- Produces: `coachView(coach) -> { title:string, note:string, rows:[{ text:string, evidence:string, training:{name,href}|null }], progressLabel:string }`. `note`는 항상 `'숫자는 추정이에요. 선생님이 아이를 보며 함께 판단해 주세요.'`로 시작하고, `need_more`이면 `'측정이 더 필요해요'`, `excluded>0`이면 `다른 화면 크기 기록 N건은 비교에 쓰지 않았어요`를 덧붙인다. `progressLabel`: `better→'나아지고 있어요'`, `same→'비슷해요'`, `worse→'조금 어려워졌어요'`, `hold→'판단하기엔 기록이 부족해요'`.
 
 - [ ] **Step 1: 실패하는 시험 쓰기**: `coachView` 4종(`need_more`, 유형 2개+진행 `better`, `excluded` 있음, 훈련 `null`), `note`가 항상 추정 안내로 시작, `href`가 `/`로 시작하는 학원 내부 주소일 때만 링크 대상(그 밖의 값은 `training.href`를 `null` 처리).
 - [ ] **Step 2: 실패 확인** — Run: `node --test tests/coach-view.test.js` / Expected: FAIL

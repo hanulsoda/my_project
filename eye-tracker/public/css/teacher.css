@@ -147,6 +147,7 @@
 
 /* 읽기 코치 (teachers and the director only) */
 .t-coach { display: flex; flex-direction: column; gap: 14px; }
+.t-coach-parts { margin: 0; font-size: 13px; line-height: 1.55; color: var(--cd-ink-2); overflow-wrap: anywhere; }
 .t-coach-note { display: flex; align-items: flex-start; gap: 8px; margin: 0; font-size: 13px; line-height: 1.55; color: var(--cd-ink-3); overflow-wrap: anywhere; }
 .t-coach-note .dh-ico { flex: none; margin-top: 3px; }
 .t-coach-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; border: 1px solid var(--cd-line); border-radius: 12px; overflow: hidden; }

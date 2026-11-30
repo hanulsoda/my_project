@@ -162,14 +162,14 @@ test('progress speed part holds without 2 reference sessions in each window', ()
   assert.equal(oneRef.progress.parts.speed, 'hold', 'only 1 reference session in the earlier window');
 });
 
-test('progress change under 15% counts as same; a worse part outranks a better one', () => {
+test('progress change under 15% counts as same; one better and one worse part is mixed', () => {
   const ref = (wpm, regressions) => mk({ kind: 'reference', metrics: { wpm, regressions } });
   const small = coachFor([ref(100, 2), ref(100, 2), ref(100, 2), ref(110, 2), ref(110, 2), ref(110, 2)]);
   assert.equal(small.progress.parts.speed, 'same');
   const mixed = coachFor([ref(80, 1), ref(80, 1), ref(80, 1), ref(120, 5), ref(120, 5), ref(120, 5)]);
   assert.equal(mixed.progress.parts.speed, 'better');
   assert.equal(mixed.progress.parts.regressions, 'worse');
-  assert.equal(mixed.progress.status, 'worse');
+  assert.equal(mixed.progress.status, 'mixed', 'one part better and one worse is "mixed", not "worse"');
 });
 
 test('every finding carries text, evidence and a training key; text never claims a word', () => {
@@ -194,6 +194,130 @@ test('COACH is frozen', () => {
   assert.ok(Object.isFrozen(COACH));
   assert.deepEqual({ ...COACH }, {
     MIN_RELIABLE: 3, RECENT: 3, HOLD_IN: 2, REGRESSION_RATE: 0.35, SKIP_RATE: 0.15,
-    SLOW_RATIO: 0.75, LONG_LINE_RATE: 0.25, CHANGE_RATIO: 0.15, SCREEN_DIFF_RATIO: 0.15,
+    SLOW_RATIO: 0.75, LONG_LINE_RATE: 0.25, CHANGE_RATIO: 0.15, MIN_RATE_DELTA: 0.05, SCREEN_DIFF_RATIO: 0.15,
   });
+});
+
+// ---- F1: the rate parts need an absolute change of MIN_RATE_DELTA per line, not only a relative one.
+// 20-line passages: one regression = 0.05 per line.
+const probe = (reg, skip = 0, over = {}) => mk({ kind: 'reference', metrics: { linesRead: 20, totalLines: 20, regressions: reg, skippedLines: skip, ...over } });
+const win = (n, reg, skip) => Array.from({ length: n }, () => probe(reg, skip));
+const sixOf = (prevReg, recentReg, prevSkip = 0, recentSkip = 0) => coachFor([...win(3, prevReg, prevSkip), ...win(3, recentReg, recentSkip)]);
+
+test('MIN_RATE_DELTA is 0.05', () => {
+  assert.equal(COACH.MIN_RATE_DELTA, 0.05);
+});
+
+test('progress: one extra regression in a single recent session never moves the median (stays same)', () => {
+  const r = coachFor([probe(0), probe(0), probe(0), probe(0), probe(0), probe(1)]);
+  assert.equal(r.progress.parts.regressions, 'same');
+  assert.equal(r.progress.status, 'same');
+});
+
+test('progress rate floor: a change just under 0.05 per line is same, at 0.05 it counts', () => {
+  // previous 0 (the old rule said "any rise is worse"): 1/21 = 0.0476 is under the floor
+  const under = coachFor([...win(3, 0), ...Array.from({ length: 3 }, () => mk({ kind: 'reference', metrics: { linesRead: 21, totalLines: 21, regressions: 1 } }))]);
+  assert.equal(under.progress.parts.regressions, 'same');
+  assert.equal(under.progress.status, 'same');
+  // exactly 0.05 (1/20) from 0 counts
+  const at = sixOf(0, 1);
+  assert.equal(at.progress.parts.regressions, 'worse');
+  assert.equal(at.progress.status, 'worse');
+  // and an improvement from 0.05 to 0 is better
+  assert.equal(sixOf(1, 0).progress.parts.regressions, 'better');
+  // floating point: 3/20 - 2/20 is 0.04999999999999999 in doubles, but it is a 0.05 change
+  assert.equal(sixOf(2, 3).progress.parts.regressions, 'worse');
+  // 1/20 -> 1/20 stays same
+  assert.equal(sixOf(1, 1).progress.parts.regressions, 'same');
+});
+
+test('progress rate floor: a relative jump on a tiny rate stays same, a big relative change over the floor counts', () => {
+  // 1/40 -> 2/40 is +100% relative but only 0.025 per line
+  const tiny = (reg) => Array.from({ length: 3 }, () => mk({ kind: 'reference', metrics: { linesRead: 40, totalLines: 40, regressions: reg } }));
+  const r = coachFor([...tiny(1), ...tiny(2)]);
+  assert.equal(r.progress.parts.regressions, 'same');
+  // a change over the floor but under 15% relative is still same (rate 0.5 -> 0.56: +0.06, 12% of 0.5)
+  const near = coachFor([...win(3, 10), ...Array.from({ length: 3 }, () => mk({ kind: 'reference', metrics: { linesRead: 50, totalLines: 50, regressions: 28 } }))]);
+  assert.equal(near.progress.parts.regressions, 'same');
+});
+
+test('progress rate floor applies to skips too', () => {
+  assert.equal(sixOf(0, 0, 0, 1).progress.parts.skips, 'worse', '0 -> 1/20 skipped lines is exactly 0.05');
+  const under = coachFor([...win(3, 0, 0), ...Array.from({ length: 3 }, () => mk({ kind: 'reference', metrics: { linesRead: 21, totalLines: 21, skippedLines: 1 } }))]);
+  assert.equal(under.progress.parts.skips, 'same');
+  // one skipped line in 2 of the last 3 sessions: the median is 1/20 = 0.05, and a lone one is nothing
+  const lone = coachFor([...win(3, 0, 0), probe(0, 0), probe(0, 0), probe(0, 1)]);
+  assert.equal(lone.progress.parts.skips, 'same');
+  assert.equal(lone.progress.status, 'same');
+});
+
+test('progress status: better + worse parts is "mixed"; worse alone is worse; better alone is better', () => {
+  // speed better (80 -> 120), regressions worse (0 -> 0.2 per line)
+  const mixed = coachFor([
+    probe(0, 0, { wpm: 80 }), probe(0, 0, { wpm: 80 }), probe(0, 0, { wpm: 80 }),
+    probe(4, 0, { wpm: 120 }), probe(4, 0, { wpm: 120 }), probe(4, 0, { wpm: 120 }),
+  ]);
+  assert.equal(mixed.progress.parts.speed, 'better');
+  assert.equal(mixed.progress.parts.regressions, 'worse');
+  assert.equal(mixed.progress.status, 'mixed');
+  // regressions worse alone
+  const worse = sixOf(0, 4);
+  assert.equal(worse.progress.parts.speed, 'same');
+  assert.equal(worse.progress.status, 'worse');
+  // speed better alone
+  const better = coachFor([...Array.from({ length: 3 }, () => probe(0, 0, { wpm: 80 })), ...Array.from({ length: 3 }, () => probe(0, 0, { wpm: 120 }))]);
+  assert.equal(better.progress.status, 'better');
+});
+
+// ---- F3: one reference passage per grade band; only the latest reference passage is compared.
+const refOn = (passageId, wpm, over = {}) => mk({ kind: 'reference', passageId, metrics: { wpm, ...over } });
+
+test('slow: a band change (new reference passage) is not a slow finding', () => {
+  // 3 elementary reads at 150 wpm, then the first read of the harder middle passage at 90 wpm
+  const r = coachFor([refOn('el-ref', 150), refOn('el-ref', 150), refOn('el-ref', 150), refOn('mid-ref', 90)]);
+  assert.ok(!ids(r).includes('slow'));
+  // two reads on the new passage: still only 1 earlier on it, so no judgement
+  const two = coachFor([refOn('el-ref', 150), refOn('el-ref', 150), refOn('el-ref', 150), refOn('mid-ref', 120), refOn('mid-ref', 90)]);
+  assert.ok(!ids(two).includes('slow'));
+  // 3 on the new passage and the latest is clearly slower than the two before it: judged on that passage only
+  const three = coachFor([refOn('el-ref', 300), refOn('el-ref', 300), refOn('mid-ref', 120), refOn('mid-ref', 120), refOn('mid-ref', 80)]);
+  const f = three.findings.find((x) => x.id === 'slow');
+  assert.ok(f);
+  assert.match(f.evidence, /80/);
+  assert.match(f.evidence, /120/);
+  assert.doesNotMatch(f.evidence, /300/);
+});
+
+test('slow: sessions without a passageId are still comparable to each other', () => {
+  const ref = (wpm) => mk({ kind: 'reference', metrics: { wpm } });
+  assert.ok(ids(coachFor([ref(120), ref(120), ref(80)])).includes('slow'));
+  // an id on some and none on others are different passages
+  assert.ok(!ids(coachFor([ref(120), ref(120), refOn('x', 80)])).includes('slow'));
+});
+
+test('progress speed: a band change holds the speed part instead of calling it worse', () => {
+  const r = coachFor([
+    refOn('el-ref', 150), refOn('el-ref', 150), refOn('el-ref', 150),
+    refOn('mid-ref', 90), refOn('mid-ref', 90), refOn('mid-ref', 90),
+  ]);
+  assert.equal(r.progress.parts.speed, 'hold');
+  assert.equal(r.progress.status, 'same');
+  // after the change, once the new passage fills both windows, speed is judged again
+  const later = coachFor([
+    refOn('mid-ref', 90), refOn('mid-ref', 90), refOn('mid-ref', 90),
+    refOn('mid-ref', 120), refOn('mid-ref', 120), refOn('mid-ref', 120),
+  ]);
+  assert.equal(later.progress.parts.speed, 'better');
+  // an older passage in the earlier window is ignored; only the shared one counts (1 left: hold)
+  const mixedWindow = coachFor([
+    refOn('el-ref', 150), refOn('el-ref', 150), refOn('mid-ref', 90),
+    refOn('mid-ref', 120), refOn('mid-ref', 120), refOn('mid-ref', 120),
+  ]);
+  assert.equal(mixedWindow.progress.parts.speed, 'hold');
+  // two on the shared passage in the earlier window is enough
+  const enough = coachFor([
+    refOn('el-ref', 150), refOn('mid-ref', 90), refOn('mid-ref', 90),
+    refOn('mid-ref', 120), refOn('mid-ref', 120), refOn('mid-ref', 120),
+  ]);
+  assert.equal(enough.progress.parts.speed, 'better');
 });

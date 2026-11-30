@@ -6,7 +6,7 @@
 // app.js deliberately does NOT include it, and nothing here is ever copied into the public parent
 // report or the CSV export (reports.js / children.js build those field by field).
 const express = require('express');
-const { coachFor } = require('../coach');
+const coach = require('../coach');
 const { TRAININGS } = require('../coach-trainings');
 const { applyQualityRule } = require('../metrics');
 const { NOT_FOUND, scopeOf } = require('./children');
@@ -17,7 +17,7 @@ function createCoachRouter({ db }) {
   const q = {
     child: db.prepare('SELECT id FROM children WHERE id = ? AND (teacher_id = ? OR ? = 1)'),
     sessions: db.prepare(
-      `SELECT id, kind, started_at, screen_w, screen_h, metrics_json FROM read_sessions
+      `SELECT id, kind, passage_id, started_at, screen_w, screen_h, metrics_json FROM read_sessions
        WHERE child_id = ? ORDER BY started_at ASC, id ASC`,
     ),
   };
@@ -30,6 +30,7 @@ function createCoachRouter({ db }) {
       return {
         id: r.id,
         kind: r.kind,
+        passageId: r.passage_id,
         startedAt: r.started_at,
         screen: { w: r.screen_w, h: r.screen_h },
         metrics: applyQualityRule(metrics),
@@ -45,7 +46,14 @@ function createCoachRouter({ db }) {
     const child = id === null ? undefined : q.child.get(id, ...scopeOf(req));
     if (!child) return res.status(404).json(NOT_FOUND);
 
-    const result = coachFor(q.sessions.all(child.id).map(toSession).filter(Boolean));
+    let result;
+    try {
+      result = coach.coachFor(q.sessions.all(child.id).map(toSession).filter(Boolean));
+    } catch (err) {
+      // Never an unhandled error and never a stack in the log: the panel just says more is needed.
+      console.error(`[Coach] could not compute for child ${child.id}: ${err && err.message ? err.message : 'unknown error'}`);
+      result = { status: 'need_more', comparable: 0, excluded: 0, findings: [], progress: { status: 'hold', parts: { speed: 'hold', regressions: 'hold', skips: 'hold' } } };
+    }
     res.set('Cache-Control', 'no-store');
     res.json({
       ...result,
