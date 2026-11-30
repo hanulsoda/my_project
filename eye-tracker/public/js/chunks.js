@@ -10,8 +10,12 @@
     // Multi-character connective endings only. One-syllable endings (-고, -서, -면) are left out
     // because plain nouns end like that, and so are -하고 / -와서 style words that double as the
     // particle "하고" (친구하고). -으니까 / -으면서 are covered by -니까 / -면서.
-    ENDINGS: Object.freeze(['지만', '는데', '은데', '인데', '니까', '면서', '으며', '하며', '거나', '해서']),
-    // Whole words (punctuation ignored) that start a new thought: mark after them.
+    // -는데도 / -은데도 come before -는데 / -은데 (a longer ending is tried first). -니까 is skipped
+    // after a batchim ㅂ (-ㅂ니까 is a polite question: 가십니까, 합니까).
+    ENDINGS: Object.freeze(['는데도', '은데도', '지만', '는데', '은데', '인데', '니까', '면서', '으며', '하며', '거나', '해서', '므로', '다가', '려고', '으나', '라서']),
+    // Whole words (punctuation ignored) that start a new thought: mark after them, but only when
+    // the word starts its sentence or directly follows a comma word (mid-sentence 따라서 / 그러면 /
+    // 그리고 / 또한 are postpositions, adverbs or noun coordination, not a new thought).
     CONJUNCTIONS: Object.freeze(['그러나', '그래서', '하지만', '그리고', '따라서', '또한', '그런데', '그러므로', '그러면', '그렇지만', '그러자', '반면에', '그러니까']),
     MIN_ENDING_WORD_CHARS: 3, // an ending only counts on a word of at least 3 characters
     MIN_TAIL_WORDS: 2, // the last 2 words of every sentence are never marked
@@ -24,11 +28,29 @@
   const TRAILING_NON_WORD = /[^\p{L}\p{N}]+$/u;
   const NON_WORD = /[^\p{L}\p{N}]/gu;
 
-  function isCandidate(word) {
+  // True when the syllable before the ending has a batchim ㅂ (Hangul syllable arithmetic).
+  function beforeEndingHasBieup(core, ending) {
+    const chars = [...core];
+    const code = chars[chars.length - [...ending].length - 1].codePointAt(0);
+    return code >= 0xAC00 && code <= 0xD7A3 && (code - 0xAC00) % 28 === 17;
+  }
+
+  function hasEnding(core) {
+    if ([...core].length < CHUNK.MIN_ENDING_WORD_CHARS) return false;
+    const e = CHUNK.ENDINGS.find((x) => core.endsWith(x));
+    if (!e) return false;
+    return !(e === '니까' && beforeEndingHasBieup(core, e));
+  }
+
+  // prevWord is the word before this one in the same sentence, or null at a sentence start.
+  function isCandidate(word, prevWord) {
     if (COMMA_END.test(word)) return true;
     const core = word.replace(TRAILING_NON_WORD, '');
-    if (CHUNK.CONJUNCTIONS.includes(core.replace(NON_WORD, ''))) return true;
-    return [...core].length >= CHUNK.MIN_ENDING_WORD_CHARS && CHUNK.ENDINGS.some((e) => core.endsWith(e));
+    const initialOrAfterComma = prevWord === null || COMMA_END.test(prevWord);
+    // A conjunction word is judged by its position only (따라서 / 하지만 / 그러니까 also end like
+    // connective endings, which must not bypass the position rule).
+    if (CHUNK.CONJUNCTIONS.includes(core.replace(NON_WORD, ''))) return initialOrAfterComma;
+    return hasEnding(core);
   }
 
   // Indexes (ascending, unique) of the words a "/" is drawn after.
@@ -46,7 +68,7 @@
       // Sentence = words[sentenceStart..i]; the last MIN_TAIL_WORDS of it are never candidates.
       for (let k = sentenceStart; k <= i - CHUNK.MIN_TAIL_WORDS; k++) {
         const t = typeof words[k] === 'string' ? words[k] : '';
-        if (!t || !isCandidate(t)) continue;
+        if (!t || !isCandidate(t, k === sentenceStart ? null : String(words[k - 1]))) continue;
         if (k - last - 1 < CHUNK.MIN_GAP || ends.length >= cap) continue;
         ends.push(k);
         last = k;

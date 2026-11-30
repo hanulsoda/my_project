@@ -95,7 +95,7 @@ test('returns sorted unique indexes and handles empty and one-word input', () =>
   assert.deepEqual(chunkEnds(undefined), []);
   assert.deepEqual(chunkEnds(null), []);
   assert.deepEqual(chunkEnds('가나다'), []);
-  assert.deepEqual(chunkEnds([null, 3, undefined, '하지만', '우리는', '내일', '다시', '만난다.']), [3]);
+  assert.deepEqual(chunkEnds([null, 3, '끝났다.', '하지만', '우리는', '내일', '다시', '만난다.']), [3]);
   for (const text of referenceTexts) {
     const ends = chunkEnds(split(text));
     assert.deepEqual(ends, [...new Set(ends)].sort((a, b) => a - b));
@@ -104,6 +104,63 @@ test('returns sorted unique indexes and handles empty and one-word input', () =>
   const copy = input.slice();
   chunkEnds(input);
   assert.deepEqual(input, copy, 'input is not changed');
+});
+
+test('a conjunction is marked only at a sentence start or right after a comma word', () => {
+  // Mid-sentence look-alikes: postposition, adverb, noun coordination, "그러면 안 된다".
+  assert.deepEqual(marked('이것은 규칙에 따라서 정해진 일이라고 한다.'), [], '에 따라서');
+  assert.deepEqual(marked('아이는 그러면 안 된다고 천천히 말했다.'), [], '그러면 안 된다');
+  assert.deepEqual(marked('나는 사과 그리고 배 귤 포도를 모두 좋아한다.'), [], '사과 그리고 배');
+  assert.deepEqual(marked('그는 또한 매우 친절하고 성실한 사람이었다.'), [], '또한 (adverb)');
+  // Allowed positions: the first word of a sentence, and right after a comma word.
+  assert.deepEqual(marked('비가 많이 왔다. 따라서 우리는 소풍을 다음 주로 미루기로 했다.'), ['따라서']);
+  assert.deepEqual(marked('날씨가 좋았고, 그리고 바람도 시원했고 우리는 오래 걸었다.'), ['좋았고,']);
+  // A conjunction that also ends like a connective ending (하지만, 따라서, 그러니까) obeys the same rule.
+  assert.deepEqual(marked('우리는 오래 걸었다. 하지만 이번에는 아무도 지치지 않았다.'), ['하지만']);
+  assert.deepEqual(marked('그는 정말 하지만 아니라고 아주 크게 웃었다.'), [], 'mid-sentence 하지만');
+  assert.deepEqual(marked('아이는 정말 그러니까 모른다고 아주 크게 웃었다.'), [], 'mid-sentence 그러니까');
+});
+
+test('a conjunction directly after a comma word is marked when the gap allows it', () => {
+  // Comma word at 0, conjunction at 3 (2 words between) is the first position the gap rule allows.
+  const w = ['처음에는,', '비가', '많이', '그러나', '바람은', '아주', '약했고', '모두가', '괜찮았다.'];
+  assert.deepEqual(chunkEnds(w).map((i) => w[i]), ['처음에는,'], 'conjunction not after a comma word');
+  const c = ['날씨가', '맑았다,', '그러나', '바람이', '너무', '차가워서', '오래', '머물지', '못했다.'];
+  // 맑았다, is at index 1 (marked); 그러나 follows it directly but is too close.
+  assert.deepEqual(chunkEnds(c).map((i) => c[i]), ['맑았다,']);
+  const d = ['날씨가', '아주', '맑아', '밖으로', '나가자,', '또한', '바람도', '아주', '시원해서', '좋았다.'];
+  assert.deepEqual(chunkEnds(d).map((i) => d[i]), ['나가자,']);
+  // After a comma word that is not marked (it is a sentence-final pair), the conjunction is still allowed.
+  const e = ['그는', '조용히', '웃었고,', '또한', '아주', '오래', '기다렸고', '끝까지', '남았다.'];
+  assert.deepEqual(chunkEnds(e).map((i) => e[i]), ['웃었고,']);
+});
+
+test('does not mark a polite question ending -ㅂ니까 but still marks -니까 reasons', () => {
+  for (const q of ['가십니까', '합니까', '있습니까', '입니까', '갑니까']) {
+    assert.deepEqual(chunkEnds(['선생님은', q, '오늘도', '학교에', '먼저', '가셨다.']).filter(() => true), [], q);
+  }
+  for (const r of ['가니까', '오니까', '먹으니까']) {
+    assert.deepEqual(chunkEnds(['아이는', r, '오늘도', '학교에', '먼저', '갔다.']), [1], r);
+  }
+});
+
+test('marks after the added safe endings, and leaves near-misses unmarked', () => {
+  const ex = { '므로': '비가 오므로 우리는 집에서 책을 읽었다.', '다가': '아이는 걷다가 갑자기 멈춰 서서 하늘을 보았다.', '려고': '동생은 일찍 일어나려고 알람을 맞추어 두었다.', '으나': '노력은 많았으나 결과는 아쉬웠다.', '라서': '아직 어린아이라서 혼자서는 길을 건너지 못한다.', '는데도': '열심히 공부하는데도 점수가 오르지 않았다.', '은데도': '길이 이렇게 넓은데도 차가 아주 많이 막혔다.' };
+  for (const [e, text] of Object.entries(ex)) {
+    assert.ok(CHUNK.ENDINGS.includes(e), e);
+    assert.equal(marked(text).length, 1, `${e}: ${text}`);
+    assert.ok(marked(text)[0].endsWith(e), `${e} marks the ${e} word`);
+  }
+  // Longer endings are tried before the shorter ones they contain.
+  assert.ok(CHUNK.ENDINGS.indexOf('는데도') < CHUNK.ENDINGS.indexOf('는데'));
+  assert.ok(CHUNK.ENDINGS.indexOf('은데도') < CHUNK.ENDINGS.indexOf('은데'));
+  // Near misses: two-character words, and the one-syllable endings that stay out of the list.
+  for (const short of ['므로', '다가', '려고', '으나', '라서']) {
+    assert.deepEqual(chunkEnds(['우리는', short, '함께', '오랫동안', '놀았다.']), [], short);
+  }
+  for (const bad of ['고', '서', '면', '라면', '되', 'ㅂ니까']) assert.ok(!CHUNK.ENDINGS.includes(bad), bad);
+  assert.deepEqual(chunkEnds(['동생은', '일찍', '일어나면', '알람을', '맞추어', '두었다.']), [], '-면 stays out');
+  assert.deepEqual(chunkEnds(['아이는', '운동장에서', '친구를', '오래', '기다렸고', '돌아왔다.']), [], '-고 stays out');
 });
 
 test('CHUNK is frozen', () => {
