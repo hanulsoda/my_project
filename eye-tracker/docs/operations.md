@@ -41,6 +41,7 @@ ssh -i "$HOME\.ssh\dahim_new" ubuntu@<읽기 서버 IP> "sudo bash /opt/reading/
 ```
 끝에 `app`이 `healthy`이고 로그에 `passages: ... pool passages`가 보이면 됩니다. 몇 분 걸리고 그동안 잠깐 끊길 수 있습니다. DB(볼륨)는 그대로 유지됩니다.
 - 지문 풀 파일을 새로 올릴 때는 먼저 `scp -i "$HOME\.ssh\dahim_new" "<파일>" ubuntu@<읽기 서버 IP>:/home/ubuntu/` 로 보낸 뒤 위 명령을 실행합니다(스크립트가 `/home/ubuntu/passages.local.json`을 발견하면 적용하고 지웁니다).
+- 지문 풀을 학원 내보내기 파일에서 **서버에서 다시 만들 때**: 내보내기 파일을 `scp`로 `/home/ubuntu/ebs-export.json`에 보내고, 서버에서 `sudo bash /opt/reading/eye-tracker/deploy/new-server/rebuild-pool.sh`를 실행한 뒤 위의 배포 명령을 실행합니다(스크립트는 node 컨테이너로 가져오기를 돌리고 내보내기 파일을 지웁니다).
 
 ## 5. 비밀값 교체 (SSO_SECRET)
 비밀값이 채팅 등에 노출됐거나 정기 교체할 때. 서버 안의 스크립트가 처리해서 PowerShell 따옴표 문제가 없습니다.
