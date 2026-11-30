@@ -231,6 +231,14 @@ label.select-field select {
   background: var(--reading-highlight); color: var(--reading-text); border-radius: var(--radius-sm);
   box-shadow: 0 0 0 4px var(--reading-highlight);
 }
+/* 끊어 읽기 표시: the "/" is a pure overlay. It is absolutely positioned in the gap to the right of
+   the word and takes no space, so no word box moves with the marks on or off. Never add margin,
+   padding, width, display, float or border here (tests/chunks.test.js reads this source). */
+#passage .w.chunk-end { position: relative; }
+#passage .w.chunk-end::after {
+  content: "/"; position: absolute; right: -0.4em;
+  color: var(--reading-dim); opacity: 0.8; pointer-events: none; user-select: none;
+}
 /* Bottom bar: stays inside the 64px kept free under the text (bottom 12px + 48px button). */
 #done-bar { left: var(--space-24); right: var(--space-24); display: flex; align-items: center; justify-content: flex-end; gap: var(--space-24); }
 #done-bar button { font-size: 24px; line-height: 1.4; padding: 0 var(--space-40); min-width: 120px; flex: none; white-space: nowrap; }
