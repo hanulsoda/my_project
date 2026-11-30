@@ -23,7 +23,7 @@ const COACH = Object.freeze({
   SLOW_RATIO: 0.75, // latest reference wpm <= this x median of the earlier reference wpm
   LONG_LINE_RATE: 0.25, // lines with a long dwell per line read
   CHANGE_RATIO: 0.15, // progress: a relative change under this counts as "same"
-  MIN_RATE_DELTA: 0.05, // progress, rate parts: an absolute change under this per line counts as "same"
+  MIN_RATE_DELTA: 0.05, // progress, rate parts: an absolute change of this much or less per line counts as "same"
   SCREEN_DIFF_RATIO: 0.15, // width and height each within this of the reference screen
 });
 
@@ -149,12 +149,13 @@ function findingsFor(comparable) {
 }
 
 // Recent window vs the window before it. `higherIsBetter`: speed; the two rates are the opposite.
-// `minDelta` (the rate parts only): an absolute change under it is "same", whatever the relative
-// change (this also covers prev === 0: one extra regression on a long passage is noise). The
-// 1e-9 only keeps a change of exactly 0.05 from slipping under it through floating point.
+// `minDelta` (the rate parts only): an absolute change of this much or less is "same", whatever the
+// relative change (this also covers prev === 0: one extra regression in a 20-line passage is noise).
+// Only a change strictly above it counts. The 1e-9 only keeps floating point from tipping a change
+// of exactly 0.05 (e.g. 3/20 - 2/20 or 4/20 - 3/20) to either side.
 function compare(prev, recent, higherIsBetter, minDelta = 0) {
   if (prev === null || recent === null) return 'hold';
-  if (minDelta > 0 && Math.abs(recent - prev) < minDelta - 1e-9) return 'same';
+  if (minDelta > 0 && Math.abs(recent - prev) <= minDelta + 1e-9) return 'same';
   if (prev === 0) {
     if (recent === 0) return 'same';
     return higherIsBetter ? 'better' : 'worse';

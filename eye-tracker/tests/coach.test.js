@@ -214,24 +214,44 @@ test('progress: one extra regression in a single recent session never moves the 
   assert.equal(r.progress.status, 'same');
 });
 
-test('progress rate floor: a change just under 0.05 per line is same, at 0.05 it counts', () => {
+test('progress rate floor is inclusive: a change of 0.05 or less per line is same, strictly more counts', () => {
+  const lines = (n, extra) => Array.from({ length: 3 }, () => mk({ kind: 'reference', metrics: { linesRead: n, totalLines: n, ...extra } }));
   // previous 0 (the old rule said "any rise is worse"): 1/21 = 0.0476 is under the floor
-  const under = coachFor([...win(3, 0), ...Array.from({ length: 3 }, () => mk({ kind: 'reference', metrics: { linesRead: 21, totalLines: 21, regressions: 1 } }))]);
+  const under = coachFor([...win(3, 0), ...lines(21, { regressions: 1 })]);
   assert.equal(under.progress.parts.regressions, 'same');
   assert.equal(under.progress.status, 'same');
-  // exactly 0.05 (1/20) from 0 counts
+  // exactly 0.05 (one extra regression per 20 lines) is same, in both directions
   const at = sixOf(0, 1);
-  assert.equal(at.progress.parts.regressions, 'worse');
-  assert.equal(at.progress.status, 'worse');
-  // and an improvement from 0.05 to 0 is better
-  assert.equal(sixOf(1, 0).progress.parts.regressions, 'better');
-  // floating point: 3/20 - 2/20 is 0.04999999999999999 in doubles, but it is a 0.05 change
-  assert.equal(sixOf(2, 3).progress.parts.regressions, 'worse');
-  // 1/20 -> 1/20 stays same
+  assert.equal(at.progress.parts.regressions, 'same');
+  assert.equal(at.progress.status, 'same');
+  assert.equal(sixOf(1, 0).progress.parts.regressions, 'same');
+  // 1/20 -> 2/20 is +100% relative but still exactly 0.05
+  assert.equal(sixOf(1, 2).progress.parts.regressions, 'same');
+  assert.equal(sixOf(1, 2).progress.status, 'same');
+  // floating point: 3/20 - 2/20 is 0.04999999999999999 and 4/20 - 3/20 is 0.05000000000000002, both a 0.05 change
+  assert.equal(sixOf(2, 3).progress.parts.regressions, 'same');
+  assert.equal(sixOf(3, 4).progress.parts.regressions, 'same');
   assert.equal(sixOf(1, 1).progress.parts.regressions, 'same');
+  // just above: 1/19 = 0.0526, and two extra per 20 lines = 0.10, in both directions
+  const above = coachFor([...win(3, 0), ...lines(19, { regressions: 1 })]);
+  assert.equal(above.progress.parts.regressions, 'worse');
+  assert.equal(above.progress.status, 'worse');
+  assert.equal(sixOf(0, 2).progress.parts.regressions, 'worse');
+  assert.equal(sixOf(2, 0).progress.parts.regressions, 'better');
+  assert.equal(sixOf(2, 4).progress.parts.regressions, 'worse');
 });
 
-test('progress rate floor: a relative jump on a tiny rate stays same, a big relative change over the floor counts', () => {
+test('progress: regressions 0,0,0 -> 0,1,1 on 20-line passages is noise, not "worse"', () => {
+  const r = coachFor([probe(0), probe(0), probe(0), probe(0), probe(1), probe(1)]);
+  assert.equal(r.progress.parts.regressions, 'same');
+  assert.equal(r.progress.status, 'same');
+  // the same with a better speed: the label is better, not mixed
+  const faster = coachFor([...[0, 0, 0].map((n) => probe(n, 0, { wpm: 80 })), ...[0, 1, 1].map((n) => probe(n, 0, { wpm: 120 }))]);
+  assert.equal(faster.progress.parts.speed, 'better');
+  assert.equal(faster.progress.status, 'better');
+});
+
+test('progress rate floor: a relative jump on a tiny rate stays same, a change over the floor needs the 15% too', () => {
   // 1/40 -> 2/40 is +100% relative but only 0.025 per line
   const tiny = (reg) => Array.from({ length: 3 }, () => mk({ kind: 'reference', metrics: { linesRead: 40, totalLines: 40, regressions: reg } }));
   const r = coachFor([...tiny(1), ...tiny(2)]);
@@ -242,7 +262,11 @@ test('progress rate floor: a relative jump on a tiny rate stays same, a big rela
 });
 
 test('progress rate floor applies to skips too', () => {
-  assert.equal(sixOf(0, 0, 0, 1).progress.parts.skips, 'worse', '0 -> 1/20 skipped lines is exactly 0.05');
+  assert.equal(sixOf(0, 0, 0, 1).progress.parts.skips, 'same', '0 -> 1/20 skipped lines is exactly 0.05');
+  assert.equal(sixOf(0, 0, 0, 1).progress.status, 'same');
+  assert.equal(sixOf(0, 0, 1, 0).progress.parts.skips, 'same');
+  assert.equal(sixOf(0, 0, 0, 2).progress.parts.skips, 'worse', 'two skipped lines per 20 = 0.10');
+  assert.equal(sixOf(0, 0, 2, 0).progress.parts.skips, 'better');
   const under = coachFor([...win(3, 0, 0), ...Array.from({ length: 3 }, () => mk({ kind: 'reference', metrics: { linesRead: 21, totalLines: 21, skippedLines: 1 } }))]);
   assert.equal(under.progress.parts.skips, 'same');
   // one skipped line in 2 of the last 3 sessions: the median is 1/20 = 0.05, and a lone one is nothing
