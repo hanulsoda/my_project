@@ -116,6 +116,7 @@ function createChildrenRouter({ db, now }) {
               (SELECT COUNT(*) FROM read_sessions s WHERE s.child_id = c.id) AS session_count,
               (SELECT MAX(s.started_at) FROM read_sessions s WHERE s.child_id = c.id) AS last_at,
               (SELECT s.metrics_json FROM read_sessions s WHERE s.child_id = c.id AND s.kind = 'reference'
+                 AND (s.aid IS NULL OR s.aid NOT IN ('chunks', 'pace', 'both'))
                ORDER BY s.started_at DESC, s.id DESC LIMIT 1) AS ref_metrics,
               (SELECT s.calibration_json FROM read_sessions s WHERE s.child_id = c.id AND s.calibration_json IS NOT NULL
                ORDER BY s.started_at DESC, s.id DESC LIMIT 1) AS calib
@@ -149,7 +150,8 @@ function createChildrenRouter({ db, now }) {
     res.json(q.listGroup.all(...scopeOf(req), group).map((r) => toChild(r, req)));
   });
 
-  // Registered before '/:id'. Figures come from the latest reference session and are blank when it
+  // Registered before '/:id'. Figures come from the latest PLAIN reference session (a reading-aid
+  // session is never reported as the child's own speed) and are blank when it
   // is 참고용 (the same rule as the UI); lastSessionAt and sessionCount cover every session.
   router.get('/export.csv', (req, res) => {
     const rows = q.exportRows.all(...scopeOf(req)).map((r) => {

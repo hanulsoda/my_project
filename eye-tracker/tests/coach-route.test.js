@@ -48,7 +48,7 @@ test('GET /api/children/:id/coach', async (t) => {
     const res = await coach(teacherA, childA.id);
     assert.equal(res.status, 200);
     const body = await res.json();
-    assert.deepEqual(Object.keys(body).sort(), ['aidEffect', 'comparable', 'excluded', 'findings', 'paceBase', 'progress', 'status']);
+    assert.deepEqual(Object.keys(body).sort(), ['aidEffect', 'aided', 'comparable', 'excluded', 'findings', 'paceBase', 'progress', 'status']);
     assert.equal(body.status, 'ok');
     assert.equal(body.comparable, 3);
     assert.equal(body.findings[0].id, 'regressions');
@@ -65,10 +65,11 @@ test('GET /api/children/:id/coach', async (t) => {
       `INSERT INTO read_sessions (child_id, passage_id, kind, started_at, screen_w, screen_h, words_json, samples_json, metrics_json, aid)
        VALUES (?, 'el-ref-sparrow', 'reference', ?, 1280, 720, '[]', '[]', ?, ?)`,
     ).run(childAid.id, srv.clock.t - (30 - k) * DAY, JSON.stringify(reliable({ regressions: aid === 'chunks' ? 1 : 6 })), aid).lastInsertRowid);
-    for (let k = 0; k < 3; k += 1) putAid(k, null); // old rows: NULL aid is plain
-    for (let k = 3; k < 6; k += 1) putAid(k, 'chunks');
+    // alternating, oldest first: an aid is only judged when it was measured alongside plain reads
+    for (let k = 0; k < 6; k += 1) putAid(k, k % 2 === 0 ? null : 'chunks'); // old rows: NULL aid is plain
     const body = await (await coach(teacherA, childAid.id)).json();
     assert.equal(body.status, 'ok');
+    assert.equal(body.aided, 3, 'the aided count is returned');
     assert.equal(body.comparable, 3, 'aided sessions are not comparable ones');
     assert.equal(body.aidEffect[0].aid, 'chunks');
     assert.equal(body.aidEffect[0].withN, 3);
@@ -76,6 +77,21 @@ test('GET /api/children/:id/coach', async (t) => {
     assert.equal(body.aidEffect[0].parts.regressions, 'better');
     assert.equal(body.paceBase.wpm, 100);
     assert.deepEqual(body.paceBase.screen, { w: 1280, h: 720 });
+  });
+
+  await t.test('a child measured only with aids: need_more, but `aided` says how many aided sessions exist', async () => {
+    const onlyAids = await mk(teacherA, { code: 'CP', initials: 'OA' });
+    for (let k = 0; k < 4; k += 1) {
+      srv.db.prepare(
+        `INSERT INTO read_sessions (child_id, passage_id, kind, started_at, screen_w, screen_h, words_json, samples_json, metrics_json, aid)
+         VALUES (?, 'el-ref-sparrow', 'reference', ?, 1280, 720, '[]', '[]', ?, 'pace')`,
+      ).run(onlyAids.id, srv.clock.t - (10 - k) * DAY, JSON.stringify(reliable()));
+    }
+    const body = await (await coach(teacherA, onlyAids.id)).json();
+    assert.equal(body.status, 'need_more');
+    assert.equal(body.comparable, 0);
+    assert.equal(body.aided, 4);
+    assert.deepEqual(body.aidEffect, []);
   });
 
   await t.test('old rows with NULL aid are treated as none', async () => {
@@ -205,6 +221,7 @@ test('GET /api/children/:id/coach', async (t) => {
       assert.deepEqual(body.findings, []);
       assert.equal(body.progress.status, 'hold');
       assert.deepEqual(body.aidEffect, []);
+      assert.equal(body.aided, 0, 'the fallback carries the same keys');
       assert.deepEqual(body.paceBase, { wpm: null, screen: null });
       assert.ok(logged.some((l) => l.startsWith('[Coach]')));
       assert.ok(!logged.some((l) => l.includes('at ')), 'no stack in the log');

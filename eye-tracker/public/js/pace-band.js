@@ -112,6 +112,10 @@
   // ---- helpers of the reading screen (read.js), pure --------------------------------------------
   const AIDS = Object.freeze(['none', 'chunks', 'pace', 'both']);
 
+  // The role names GET /api/me gives staff (the director is 'admin'). An explicit allow-list: an unset
+  // or unknown role (the page has not heard from /api/me yet) is not staff.
+  const isStaffRole = (role) => role === 'teacher' || role === 'admin';
+
   // ?aid=none|chunks|pace|both for a staff session; a student session (isStaff not exactly true) never
   // reads the address, and an unknown or missing value is 'none'.
   function parseAid(search, isStaff) {
@@ -176,7 +180,7 @@
     return '';
   }
 
-  const exported = { PACE, AIDS, paceSchedule, paceWpm, startPaceBand, withTimeout, parseAid, lineRects, lineWordCounts, aidLine };
+  const exported = { PACE, AIDS, paceSchedule, paceWpm, startPaceBand, withTimeout, parseAid, isStaffRole, lineRects, lineWordCounts, aidLine };
   if (typeof module !== 'undefined' && module.exports) module.exports = exported;
   if (root) root.ReadingApp = Object.assign(root.ReadingApp || {}, exported);
 })(typeof window !== 'undefined' ? window : undefined);

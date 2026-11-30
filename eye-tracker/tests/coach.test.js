@@ -355,6 +355,13 @@ const aidMk = (aid, reg, over = {}) => mk({ aid, ...over, metrics: { linesRead: 
 const plainN = (n, reg, over) => Array.from({ length: n }, () => aidMk('none', reg, over));
 const aidN = (aid, n, reg, over) => Array.from({ length: n }, () => aidMk(aid, reg, over));
 const effect = (r, aid) => r.aidEffect.find((x) => x.aid === aid);
+// Round-robin merge, oldest first: weave([p1,p2,p3], [a1,a2,a3]) is p1,a1,p2,a2,p3,a3. An aid effect is
+// only judged when the aided and plain windows INTERLEAVE, so most judged cases are built with this.
+const weave = (...groups) => {
+  const out = [];
+  for (let k = 0; k < Math.max(...groups.map((g) => g.length)); k++) for (const g of groups) if (k < g.length) out.push(g[k]);
+  return out;
+};
 
 test('COACH has AID_MIN and PACE_MIN_REF', () => {
   assert.equal(COACH.AID_MIN, 3);
@@ -399,13 +406,14 @@ test('aidEffect is hold with fewer than 3 aid or 3 plain sessions', () => {
   const fewAid = coachFor([...plainN(3, 2), ...aidN('chunks', 2, 0)]);
   assert.equal(fewAid.aidEffect.length, 1);
   assert.deepEqual(effect(fewAid, 'chunks'), {
-    aid: 'chunks', status: 'hold', parts: { speed: 'hold', regressions: 'hold', skips: 'hold' }, withN: 2, withoutN: 3,
+    aid: 'chunks', status: 'hold', parts: { speed: 'hold', regressions: 'hold', skips: 'hold' }, withN: 2, withoutN: 3, reason: 'thin',
   });
   // plain count is MIN_RELIABLE = AID_MIN = 3, so a short plain arm is need_more and aidEffect is []
   const fewPlain = coachFor([...plainN(2, 2), ...aidN('chunks', 3, 0)]);
   assert.deepEqual(fewPlain.aidEffect, []);
-  const enough = coachFor([...plainN(3, 2), ...aidN('chunks', 3, 0)]);
+  const enough = coachFor(weave(plainN(3, 2), aidN('chunks', 3, 0)));
   assert.equal(effect(enough, 'chunks').status, 'better');
+  assert.equal(effect(enough, 'chunks').reason, null);
   assert.equal(effect(enough, 'chunks').withN, 3);
   assert.equal(effect(enough, 'chunks').withoutN, 3);
   // aided sessions on another screen do not count toward the minimum
@@ -419,37 +427,37 @@ test('aidEffect is hold with fewer than 3 aid or 3 plain sessions', () => {
 
 test('aidEffect compares the latest 3 of each arm (not the whole history)', () => {
   // older plain sessions are bad (0.5 per line); the latest 3 plain are 0.2, same as the chunks sessions
-  const r = coachFor([...plainN(3, 10), ...plainN(3, 4), ...aidN('chunks', 3, 4)]);
+  const r = coachFor([...plainN(3, 10), ...weave(plainN(3, 4), aidN('chunks', 3, 4))]);
   const e = effect(r, 'chunks');
   assert.equal(e.parts.regressions, 'same');
   assert.equal(e.status, 'same');
   assert.equal(e.withoutN, 3);
   // and older aided sessions do not count either: 3 old good ones then 3 recent equal ones
-  const r2 = coachFor([...plainN(3, 4), ...aidN('chunks', 3, 0), ...aidN('chunks', 3, 4)]);
+  const r2 = coachFor([...aidN('chunks', 3, 0), ...weave(plainN(3, 4), aidN('chunks', 3, 4))]);
   assert.equal(effect(r2, 'chunks').parts.regressions, 'same');
 });
 
 test('chunks better when regressions fall by more than 0.05; same at or under the floor', () => {
   // plain 2/20 = 0.10
-  assert.equal(effect(coachFor([...plainN(3, 2), ...aidN('chunks', 3, 1)]), 'chunks').parts.regressions, 'same', 'exactly 0.05 lower');
-  assert.equal(effect(coachFor([...plainN(3, 2), ...aidN('chunks', 3, 1)]), 'chunks').status, 'same');
-  assert.equal(effect(coachFor([...plainN(3, 2), ...aidN('chunks', 3, 3)]), 'chunks').parts.regressions, 'same', 'exactly 0.05 higher');
-  assert.equal(effect(coachFor([...plainN(3, 2), ...aidN('chunks', 3, 0)]), 'chunks').parts.regressions, 'better', '0.10 lower');
-  assert.equal(effect(coachFor([...plainN(3, 2), ...aidN('chunks', 3, 4)]), 'chunks').parts.regressions, 'worse', '0.10 higher');
-  assert.equal(effect(coachFor([...plainN(3, 2), ...aidN('chunks', 3, 0)]), 'chunks').status, 'better');
-  assert.equal(effect(coachFor([...plainN(3, 2), ...aidN('chunks', 3, 4)]), 'chunks').status, 'worse');
+  assert.equal(effect(coachFor(weave(plainN(3, 2), aidN('chunks', 3, 1))), 'chunks').parts.regressions, 'same', 'exactly 0.05 lower');
+  assert.equal(effect(coachFor(weave(plainN(3, 2), aidN('chunks', 3, 1))), 'chunks').status, 'same');
+  assert.equal(effect(coachFor(weave(plainN(3, 2), aidN('chunks', 3, 3))), 'chunks').parts.regressions, 'same', 'exactly 0.05 higher');
+  assert.equal(effect(coachFor(weave(plainN(3, 2), aidN('chunks', 3, 0))), 'chunks').parts.regressions, 'better', '0.10 lower');
+  assert.equal(effect(coachFor(weave(plainN(3, 2), aidN('chunks', 3, 4))), 'chunks').parts.regressions, 'worse', '0.10 higher');
+  assert.equal(effect(coachFor(weave(plainN(3, 2), aidN('chunks', 3, 0))), 'chunks').status, 'better');
+  assert.equal(effect(coachFor(weave(plainN(3, 2), aidN('chunks', 3, 4))), 'chunks').status, 'worse');
   // floating point: 3/20 - 2/20 and 4/20 - 3/20 are both a 0.05 change
-  assert.equal(effect(coachFor([...plainN(3, 2), ...aidN('chunks', 3, 3)]), 'chunks').parts.regressions, 'same');
-  assert.equal(effect(coachFor([...plainN(3, 3), ...aidN('chunks', 3, 4)]), 'chunks').parts.regressions, 'same');
+  assert.equal(effect(coachFor(weave(plainN(3, 2), aidN('chunks', 3, 3))), 'chunks').parts.regressions, 'same');
+  assert.equal(effect(coachFor(weave(plainN(3, 3), aidN('chunks', 3, 4))), 'chunks').parts.regressions, 'same');
   // skips use the same rule
-  const skipsWorse = coachFor([...plainN(3, 0), ...aidN('chunks', 3, 0, { metrics: { skippedLines: 2 } })]);
+  const skipsWorse = coachFor(weave(plainN(3, 0), aidN('chunks', 3, 0, { metrics: { skippedLines: 2 } })));
   assert.equal(effect(skipsWorse, 'chunks').parts.skips, 'worse');
   assert.equal(effect(skipsWorse, 'chunks').parts.regressions, 'same');
   assert.equal(effect(skipsWorse, 'chunks').status, 'worse');
-  const skipsAtFloor = coachFor([...plainN(3, 0), ...aidN('chunks', 3, 0, { metrics: { skippedLines: 1 } })]);
+  const skipsAtFloor = coachFor(weave(plainN(3, 0), aidN('chunks', 3, 0, { metrics: { skippedLines: 1 } })));
   assert.equal(effect(skipsAtFloor, 'chunks').parts.skips, 'same');
   // one better and one worse part is mixed
-  const mixed = coachFor([...plainN(3, 4), ...aidN('chunks', 3, 0, { metrics: { skippedLines: 3 } })]);
+  const mixed = coachFor(weave(plainN(3, 4), aidN('chunks', 3, 0, { metrics: { skippedLines: 3 } })));
   assert.equal(effect(mixed, 'chunks').parts.regressions, 'better');
   assert.equal(effect(mixed, 'chunks').parts.skips, 'worse');
   assert.equal(effect(mixed, 'chunks').status, 'mixed');
@@ -457,7 +465,7 @@ test('chunks better when regressions fall by more than 0.05; same at or under th
 
 test('pace and both keep speed hold, status from regressions and skips only', () => {
   const refs = (aid, wpm, reg, over) => Array.from({ length: 3 }, () => aidMk(aid, reg, { kind: 'reference', passageId: 'p', ...over, metrics: { wpm, ...(over && over.metrics) } }));
-  const r = coachFor([...refs('none', 100, 2), ...refs('pace', 200, 0), ...refs('both', 50, 4)]);
+  const r = coachFor(weave(refs('none', 100, 2), refs('pace', 200, 0), refs('both', 50, 4)));
   const pace = effect(r, 'pace');
   assert.equal(pace.parts.speed, 'hold');
   assert.equal(pace.parts.regressions, 'better');
@@ -467,13 +475,13 @@ test('pace and both keep speed hold, status from regressions and skips only', ()
   assert.equal(both.parts.regressions, 'worse');
   assert.equal(both.status, 'worse');
   // with nothing else to judge by (all parts hold or same), a speed-only change gives same, never better
-  const same = coachFor([...refs('none', 100, 2), ...refs('pace', 200, 2)]);
+  const same = coachFor(weave(refs('none', 100, 2), refs('pace', 200, 2)));
   assert.equal(effect(same, 'pace').status, 'same');
 });
 
 test('chunks speed uses one shared latest reference passage with 2+ per arm, else hold', () => {
   const ref = (aid, pid, wpm) => aidMk(aid, 0, { kind: 'reference', passageId: pid, metrics: { wpm } });
-  const run = (plain, chunks) => effect(coachFor([...plain, ...chunks]), 'chunks');
+  const run = (plain, chunks) => effect(coachFor(weave(plain, chunks)), 'chunks');
   // 3 shared reads each: speed is judged with the 15% rule
   const base = [ref('none', 'a', 100), ref('none', 'a', 100), ref('none', 'a', 100)];
   assert.equal(run(base, [ref('chunks', 'a', 150), ref('chunks', 'a', 150), ref('chunks', 'a', 150)]).parts.speed, 'better');
@@ -506,13 +514,91 @@ test('chunks speed uses one shared latest reference passage with 2+ per arm, els
   assert.equal(none.parts.speed, 'hold');
 });
 
+// An aid is only judged when its window INTERLEAVES with the plain window (by input order): a teacher
+// who measured plain for weeks and then switched to an aid would otherwise see practice (the same
+// reference passages re-read) as an "aid effect".
+const HOLD3 = { speed: 'hold', regressions: 'hold', skips: 'hold' };
+
+test('aidEffect: plain history then aided history is hold / not_interleaved, never "better"', () => {
+  // 3 plain at 6/20 regressions, then 3 chunks at 2/20: a big drop, but nothing was measured side by side
+  const r = coachFor([...plainN(3, 6), ...aidN('chunks', 3, 2)]);
+  assert.deepEqual(effect(r, 'chunks'), { aid: 'chunks', status: 'hold', parts: HOLD3, withN: 3, withoutN: 3, reason: 'not_interleaved' });
+  // the same data the other way round (aided first, plain after) is not interleaved either
+  const back = coachFor([...aidN('chunks', 3, 2), ...plainN(3, 6)]);
+  assert.deepEqual(effect(back, 'chunks'), { aid: 'chunks', status: 'hold', parts: HOLD3, withN: 3, withoutN: 3, reason: 'not_interleaved' });
+  // each aid kind is judged on its own windows: pace is interleaved here, chunks is not
+  const both = coachFor([...aidN('chunks', 3, 2), ...weave(plainN(3, 6), aidN('pace', 3, 2))]);
+  assert.equal(effect(both, 'chunks').reason, 'not_interleaved');
+  assert.equal(effect(both, 'pace').reason, null);
+  assert.equal(effect(both, 'pace').status, 'better');
+});
+
+test('aidEffect: alternating plain and aided sessions is judged (reason null)', () => {
+  const r = coachFor(weave(plainN(3, 6), aidN('chunks', 3, 2)));
+  const e = effect(r, 'chunks');
+  assert.equal(e.reason, null);
+  assert.equal(e.status, 'better');
+  assert.equal(e.parts.regressions, 'better');
+  assert.equal(e.withN, 3);
+  assert.equal(e.withoutN, 3);
+});
+
+test('aidEffect: one overlap point is enough; none is not', () => {
+  const [p0, p1, p2] = plainN(3, 6);
+  const [a0, a1, a2] = aidN('chunks', 3, 2);
+  // one plain session after every aided one: the windows touch once, so it is judged
+  assert.equal(effect(coachFor([p0, p1, a0, a1, a2, p2]), 'chunks').reason, null);
+  // one aided session before every plain one... and the rest after: judged
+  assert.equal(effect(coachFor([a0, p0, p1, p2, a1, a2]), 'chunks').reason, null);
+  assert.equal(effect(coachFor([a0, p0, p1, p2, a1, a2]), 'chunks').status, 'better');
+  // no overlap: all plain, then all aided (and the mirror image)
+  assert.equal(effect(coachFor([p0, p1, p2, a0, a1, a2]), 'chunks').reason, 'not_interleaved');
+  assert.equal(effect(coachFor([a0, a1, a2, p0, p1, p2]), 'chunks').reason, 'not_interleaved');
+  // only the latest windows matter: older plain sessions before the aided ones do not make it interleaved
+  const [q0, q1, q2] = plainN(3, 6);
+  const [o0, o1, o2] = plainN(3, 6);
+  assert.equal(effect(coachFor([q0, q1, q2, o0, o1, o2, a0, a1, a2]), 'chunks').reason, 'not_interleaved');
+});
+
+test('aidEffect reason: thin data says "thin", separated windows say "not_interleaved", a judged item has null', () => {
+  const thin = coachFor([...plainN(3, 6), ...aidN('chunks', 2, 2)]);
+  assert.equal(effect(thin, 'chunks').reason, 'thin');
+  // thin wins over not_interleaved when both are true
+  assert.equal(effect(thin, 'chunks').status, 'hold');
+  const apart = coachFor([...plainN(3, 6), ...aidN('chunks', 3, 2)]);
+  assert.equal(effect(apart, 'chunks').reason, 'not_interleaved');
+  const judged = coachFor(weave(plainN(3, 6), aidN('chunks', 3, 6)));
+  assert.equal(effect(judged, 'chunks').reason, null);
+  assert.equal(effect(judged, 'chunks').status, 'same');
+  for (const e of [effect(thin, 'chunks'), effect(apart, 'chunks'), effect(judged, 'chunks')]) {
+    assert.ok(['thin', 'not_interleaved', null].includes(e.reason));
+  }
+});
+
+test('aided counts the reliable aided sessions of any screen, in every branch', () => {
+  assert.equal(coachFor([]).aided, 0);
+  assert.equal(coachFor(plainN(4, 2)).aided, 0, 'ok branch, no aided session');
+  assert.equal(coachFor(plainN(2, 2)).aided, 0, 'need_more branch, no aided session');
+  // aided only: no plain session at all, still counted (this is the "measured mostly with aids" child)
+  assert.equal(coachFor(aidN('chunks', 4, 0)).aided, 4);
+  assert.equal(coachFor(aidN('chunks', 4, 0)).status, 'need_more');
+  // need_more with some plain and some aided sessions
+  assert.equal(coachFor([...plainN(2, 2), ...aidN('pace', 2, 0), ...aidN('both', 1, 0)]).aided, 3);
+  // ok branch: every aid kind and every screen counts; unreliable ones do not
+  const ok = coachFor([...plainN(3, 2), ...aidN('chunks', 2, 0), ...aidN('pace', 1, 0, tablet), ...aidN('both', 2, 0, { metrics: { reliable: false } })]);
+  assert.equal(ok.status, 'ok');
+  assert.equal(ok.aided, 3);
+  // unknown aid values are plain, not aided
+  assert.equal(coachFor([mk({ aid: 'laser' }), mk({ aid: null }), mk({ aid: 'none' })]).aided, 0);
+});
+
 test('aidEffect only lists aid kinds that have sessions, ordered chunks, pace, both', () => {
   const plain = plainN(3, 2);
   assert.deepEqual(coachFor(plain).aidEffect, []);
   const one = coachFor([...plain, ...aidN('pace', 1, 0)]);
   assert.deepEqual(one.aidEffect.map((e) => e.aid), ['pace']);
   assert.equal(one.aidEffect[0].status, 'hold');
-  const all = coachFor([...plain, ...aidN('both', 3, 0), ...aidN('pace', 1, 0), ...aidN('chunks', 3, 0)]);
+  const all = coachFor(weave(plain, aidN('both', 3, 0), aidN('pace', 1, 0), aidN('chunks', 3, 0)));
   assert.deepEqual(all.aidEffect.map((e) => e.aid), ['chunks', 'pace', 'both']);
   assert.deepEqual(all.aidEffect.map((e) => e.status), ['better', 'hold', 'better']);
   // aid kinds are not mixed: chunks sessions never feed the pace item

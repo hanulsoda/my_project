@@ -205,3 +205,33 @@ test('GET /api/children/export.csv', async (t) => {
     assert.equal((await call(srv, 'GET', '/api/children/export', cookieA)).status, 404);
   });
 });
+
+// F1: the CSV's latest-speed figures come from the latest PLAIN reference session; an aided one
+// (the band sets the pace) is never reported as the child's own speed.
+test('export.csv ignores aided reference sessions for the latest figures', async (t) => {
+  const srv = await startTestServer();
+  t.after(srv.close);
+  const cookie = await srv.loginAs('teacher');
+  const t0 = Date.UTC(2026, 2, 2, 9, 30, 0);
+  const add = (childId, startedAt, wpm, aid) => srv.db.prepare(
+    `INSERT INTO read_sessions (child_id, passage_id, kind, started_at, screen_w, screen_h, words_json, samples_json, metrics_json, aid)
+     VALUES (?, 'p', 'reference', ?, 1280, 720, '[]', '[]', ?, ?)`,
+  ).run(childId, startedAt, JSON.stringify({ wpm, linesRead: 5, totalLines: 6, reliable: true, detail: 'line' }), aid);
+  const mk = async (code) => (await (await call(srv, 'POST', '/api/children', cookie, { code, initials: 'KJ', gradeBand: 'elementary' })).json()).id;
+  const figures = async () => {
+    const text = Buffer.from(await (await call(srv, 'GET', '/api/children/export.csv', cookie)).arrayBuffer()).toString('utf8');
+    return Object.fromEntries(parseCsv(text.slice(1)).slice(1).map((r) => [r[0], { wpm: r[7], last: r[6] }]));
+  };
+
+  const mixed = await mk('MIX');
+  add(mixed, t0, 80, null);
+  add(mixed, t0 + 1000, 90, 'none');
+  for (const [k, aid] of ['chunks', 'pace', 'both'].entries()) add(mixed, t0 + 2000 + k, 150 + k, aid);
+  const onlyAided = await mk('ONLYAID');
+  add(onlyAided, t0, 160, 'pace');
+
+  const f = await figures();
+  assert.equal(f.MIX.wpm, '90', 'the latest PLAIN reference session, not the newer aided ones');
+  assert.equal(f.MIX.last, new Date(t0 + 2002).toISOString(), 'lastSessionAt still covers every session');
+  assert.equal(f.ONLYAID.wpm, '', 'no plain reference session: the speed is blank');
+});

@@ -307,3 +307,42 @@ test('trend, share links, parent report', async (t) => {
     assert.equal((await call(srv, 'GET', `/api/report/${token}`)).status, 404);
   });
 });
+
+// F1: a reading-aid record (the band or the marks changed how the child read) must never show up as
+// the child's own plain reading in the parent trend, the teacher trend or the CSV.
+test('aided reference sessions stay out of the trend and the parent report; plain ones stay in', async (t) => {
+  const srv = await startTestServer();
+  t.after(srv.close);
+  const cookie = await srv.loginAs('teacher');
+  const child = (await (await call(srv, 'POST', '/api/children', cookie, {
+    code: 'AID-1', initials: 'KJ', gradeBand: 'elementary', consentDate: '2026-03-02',
+  })).json()).id;
+  const ids = {};
+  for (const aid of [undefined, 'none', 'chunks', 'pace', 'both']) {
+    srv.clock.advance(1000);
+    const res = await call(srv, 'POST', `/api/children/${child}/sessions`, cookie, payload(aid === undefined ? {} : { aid }));
+    assert.equal(res.status, 201);
+    ids[aid ?? 'unset'] = (await res.json()).id;
+  }
+  srv.clock.advance(1000);
+  // A plain row stored with a NULL aid (older rows) and an explicit 'none' both count as plain.
+  assert.equal(srv.db.prepare('SELECT aid FROM read_sessions WHERE id = ?').get(ids.unset).aid, null);
+  const startedOf = (id) => srv.db.prepare('SELECT started_at FROM read_sessions WHERE id = ?').get(id).started_at;
+
+  await t.test('GET /api/children/:id/trend lists plain rows only', async () => {
+    const trend = await (await call(srv, 'GET', `/api/children/${child}/trend`, cookie)).json();
+    assert.deepEqual(trend.map((p) => p.startedAt), [startedOf(ids.unset), startedOf(ids.none)]);
+  });
+
+  await t.test('the public /api/report trend lists plain rows only', async () => {
+    // Share an aided session on purpose: the headline session may be aided, the trend must not be.
+    const { token } = await (await call(srv, 'POST', `/api/sessions/${ids.pace}/share`, cookie, {})).json();
+    const body = await (await call(srv, 'GET', `/api/report/${token}`)).json();
+    assert.deepEqual(body.trend.map((p) => p.startedAt), [startedOf(ids.unset), startedOf(ids.none)]);
+  });
+
+  await t.test('the staff session list still lists every session, aided ones included', async () => {
+    const list = await (await call(srv, 'GET', `/api/children/${child}/sessions`, cookie)).json();
+    assert.deepEqual(list.map((s) => s.aid).sort(), ['both', 'chunks', 'none', 'none', 'pace']);
+  });
+});

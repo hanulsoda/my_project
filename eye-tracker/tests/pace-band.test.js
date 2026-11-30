@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const {
-  PACE, AIDS, paceSchedule, paceWpm, startPaceBand, withTimeout, parseAid, lineRects, lineWordCounts, aidLine,
+  PACE, AIDS, paceSchedule, paceWpm, startPaceBand, withTimeout, parseAid, isStaffRole, lineRects, lineWordCounts, aidLine,
 } = require('../public/js/pace-band.js');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
@@ -301,6 +301,19 @@ test('parseAid: a student session (or anything not exactly true) always gets non
   assert.equal(parseAid('?aid=both', undefined), 'none');
   assert.equal(parseAid('?aid=both', null), 'none');
   assert.equal(parseAid('?aid=both', 'yes'), 'none');
+});
+
+test('isStaffRole: only the teacher and director roles (as /api/me reports them) are staff; unset or unknown is not', () => {
+  assert.equal(isStaffRole('teacher'), true);
+  assert.equal(isStaffRole('admin'), true);
+  for (const r of ['student', undefined, null, '', 'Teacher', 'ADMIN', ' admin', 'director', 'guest', 0, true, {}, ['admin']]) {
+    assert.equal(isStaffRole(r), false, JSON.stringify(r));
+  }
+  // an unset role (the page has not heard from /api/me) never turns the address aid on
+  assert.equal(parseAid('?aid=both', isStaffRole(undefined)), 'none');
+  assert.equal(parseAid('?aid=both', isStaffRole('teacher')), 'both');
+  assert.equal(parseAid('?aid=both', isStaffRole('admin')), 'both');
+  assert.equal(parseAid('?aid=both', isStaffRole('student')), 'none');
 });
 
 const BOXES = [

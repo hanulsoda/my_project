@@ -329,7 +329,9 @@ const fnBody = (src, head) => {
 
 test('wiring smoke check: read.js reads aid only for staff (via parseAid) and the student never gets it', () => {
   const js = readJs();
-  assert.match(js, /aid = parseAid\(location\.search, document\.documentElement\.dataset\.role !== 'student'\)/);
+  assert.match(js, /aid = parseAid\(location\.search, isStaffRole\(document\.documentElement\.dataset\.role\)\)/);
+  assert.doesNotMatch(js, /parseAid\([^;]*!== 'student'/, 'staff is an allow-list of role names, not "anything but student"');
+  assert.match(js, /isStaffRole,/, 'read.js takes isStaffRole from window.ReadingApp');
   // the only place the address aid is read is parseAid
   assert.doesNotMatch(js, /get\('aid'\)/);
   assert.match(js, /parseAid,/, 'read.js takes parseAid from window.ReadingApp');

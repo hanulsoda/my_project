@@ -309,6 +309,7 @@
     mixed: '부분마다 달라요',
     hold: '판단하기엔 기록이 부족해요',
   };
+  const AID_NEEDS_INTERLEAVE = '도움 없음과 번갈아 잰 기록이 필요해요';
   const AID_NOTE = '같은 아이의 같은 조건 기록을 비교한 추정이에요. 연습이나 순서의 영향일 수도 있으니 번갈아 측정해 보세요.';
   const AID_VALUES = ['chunks', 'pace', 'both'];
 
@@ -338,16 +339,23 @@
       .map((e) => ({
         aid: e.aid,
         label: AID_LABEL[e.aid],
-        statusLabel: Object.hasOwn(AID_STATUS_LABEL, e.status) ? AID_STATUS_LABEL[e.status] : AID_STATUS_LABEL.hold,
+        // 'not_interleaved': the aided and plain records were not measured alternately, so there is no verdict.
+        statusLabel: e.reason === 'not_interleaved' ? AID_NEEDS_INTERLEAVE
+          : Object.hasOwn(AID_STATUS_LABEL, e.status) ? AID_STATUS_LABEL[e.status] : AID_STATUS_LABEL.hold,
         partsLine: coachPartsLine(e.parts),
-        counts: `도움 있음 ${count(e.withN)}번 · 도움 없음 ${count(e.withoutN)}번`,
+        counts: `도움 있음 ${count(e.withN)}번 · 도움 없음 ${count(e.withoutN)}번 (최근 비교한 기록)`,
       }));
   }
 
   function coachView(coach) {
     const c = coach && typeof coach === 'object' ? coach : {};
     const notes = [COACH_NOTE];
-    if (c.status !== 'ok') notes.push('측정이 더 필요해요.');
+    if (c.status !== 'ok') {
+      // Aided sessions never feed the coach judgement, so say that plain records are what is missing.
+      notes.push(Number.isInteger(c.aided) && c.aided > 0
+        ? '도움 없이 측정한 기록이 더 필요해요. 읽기 도움을 켠 측정은 코치 판단에 쓰지 않아요.'
+        : '측정이 더 필요해요.');
+    }
     if (Number.isInteger(c.excluded) && c.excluded > 0) notes.push(`다른 화면 크기 기록 ${c.excluded}건은 비교에 쓰지 않았어요.`);
     const status = c.progress && typeof c.progress === 'object' ? c.progress.status : null;
     return {

@@ -56,7 +56,7 @@ function createCoachRouter({ db }) {
       result = {
         status: 'need_more', comparable: 0, excluded: 0, findings: [],
         progress: { status: 'hold', parts: { speed: 'hold', regressions: 'hold', skips: 'hold' } },
-        aidEffect: [], paceBase: { wpm: null, screen: null },
+        aidEffect: [], aided: 0, paceBase: { wpm: null, screen: null },
       };
     }
     res.set('Cache-Control', 'no-store');

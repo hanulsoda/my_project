@@ -17,6 +17,11 @@
     // the word starts its sentence or directly follows a comma word (mid-sentence 따라서 / 그러면 /
     // 그리고 / 또한 are postpositions, adverbs or noun coordination, not a new thought).
     CONJUNCTIONS: Object.freeze(['그러나', '그래서', '하지만', '그리고', '따라서', '또한', '그런데', '그러므로', '그러면', '그렇지만', '그러자', '반면에', '그러니까']),
+    // Exact words (all punctuation ignored) that are never marked by the ending rule: nouns that end
+    // like -다가 (바다가, 판다가, 사이다가) and adverbial -해서 words used right before their own verb
+    // (계속해서 읽는다). A comma after one still marks it (the comma rule is checked first). The owner
+    // can add more here when a pool passage shows another awkward mark.
+    EXCLUDE: Object.freeze(['바다가', '판다가', '사이다가', '계속해서', '조심해서', '집중해서', '반복해서', '대신해서', '통해서']),
     MIN_ENDING_WORD_CHARS: 3, // an ending only counts on a word of at least 3 characters
     MIN_TAIL_WORDS: 2, // the last 2 words of every sentence are never marked
     MIN_GAP: 2, // at least 2 unmarked words between two marks
@@ -49,7 +54,9 @@
     const initialOrAfterComma = prevWord === null || COMMA_END.test(prevWord);
     // A conjunction word is judged by its position only (따라서 / 하지만 / 그러니까 also end like
     // connective endings, which must not bypass the position rule).
-    if (CHUNK.CONJUNCTIONS.includes(core.replace(NON_WORD, ''))) return initialOrAfterComma;
+    const bare = core.replace(NON_WORD, '');
+    if (CHUNK.CONJUNCTIONS.includes(bare)) return initialOrAfterComma;
+    if (CHUNK.EXCLUDE.includes(bare)) return false;
     return hasEnding(core);
   }
 

@@ -16,7 +16,7 @@
     api, h, GRADE_LABEL, layoutPassage, fitFontPx, makeMeasure, planReading, fillColumn, FILL, runBallCalibration, startCapture,
     startPractice, PRACTICE_TEXT, CALIBRATION_SECONDS, watchGeometry, geometryOf,
     CALIB, checkResult, resultKind, calibrationRecord, applyProfile, postureHint, startPostureCheck, runDotCheck, longPressToggle,
-    chunkEnds, applyChunkMarks, paceSchedule, paceWpm, startPaceBand, withTimeout, PACE, parseAid, lineRects, lineWordCounts, aidLine,
+    chunkEnds, applyChunkMarks, paceSchedule, paceWpm, startPaceBand, withTimeout, PACE, parseAid, isStaffRole, lineRects, lineWordCounts, aidLine,
   } = window.ReadingApp;
   const $ = (id) => document.getElementById(id);
   const SCREENS = ['s-loading', 's-error', 's-consent', 's-setup', 's-small', 's-ready', 's-check', 's-sending', 's-fail', 's-finish'];
@@ -590,7 +590,7 @@
       child = list.find((c) => String(c.id) === id);
       if (!child) return showError('아이를 찾을 수 없습니다', '아이 목록에서 다시 선택해 주세요.');
       // After the list call: it tells the page whether this is a student session (data-role).
-      aid = parseAid(location.search, document.documentElement.dataset.role !== 'student');
+      aid = parseAid(location.search, isStaffRole(document.documentElement.dataset.role));
       paceBaseReq = usesPace() ? loadPaceBase() : null; // started now, awaited at 시작; never rejects
       if (!child.consentDate) return show('s-consent');
       passages = await api.get(`/api/passages?gradeBand=${encodeURIComponent(child.gradeBand)}`);

@@ -16,7 +16,8 @@
 // - Reading-aid sessions (`aid` 'chunks' | 'pace' | 'both') are kept apart: findings, progress,
 //   need_more, excluded and the reference screen come from plain sessions only (`aid` missing,
 //   null, 'none' or anything unknown). Aided sessions only feed `aidEffect`, which compares the
-//   latest AID_MIN of one aid kind with the latest AID_MIN plain ones. That is a difference between
+//   latest AID_MIN of one aid kind with the latest AID_MIN plain ones, and only when those two
+//   windows interleave in time (else 'hold', reason 'not_interleaved'). That is a difference between
 //   records, not a cause (practice, fatigue and passage difficulty are mixed in).
 
 const COACH = Object.freeze({
@@ -241,6 +242,10 @@ function aidSpeed(aid, withS, without, order) {
 
 // comparable: plain sessions on the reference screen. aided: aided reliable sessions on that screen.
 // One item per aid kind that has at least one such session, ordered chunks, pace, both.
+// An item is judged only when its AID_MIN window INTERLEAVES with the plain window (by input order,
+// oldest first): a child measured plain for weeks and then with an aid re-reads the same reference
+// passages, and that practice would look like an aid effect. Items that are not judged are 'hold'
+// with `reason` 'thin' (too few sessions) or 'not_interleaved'; a judged item has `reason: null`.
 function aidEffectFor(comparable, aided, order) {
   const A = COACH.AID_MIN;
   const without = comparable.slice(-A);
@@ -249,8 +254,12 @@ function aidEffectFor(comparable, aided, order) {
     const withS = aided.filter((s) => s.aid === aid).slice(-A);
     if (!withS.length) continue;
     const sizes = { withN: withS.length, withoutN: without.length };
-    if (withS.length < A || without.length < A) {
-      out.push({ aid, status: 'hold', parts: { ...HOLD_PARTS }, ...sizes });
+    const held = (reason) => out.push({ aid, status: 'hold', parts: { ...HOLD_PARTS }, ...sizes, reason });
+    if (withS.length < A || without.length < A) { held('thin'); continue; }
+    const plainAt = without.map((s) => order.get(s));
+    const aidedAt = withS.map((s) => order.get(s));
+    if (Math.max(...plainAt) < Math.min(...aidedAt) || Math.max(...aidedAt) < Math.min(...plainAt)) {
+      held('not_interleaved');
       continue;
     }
     const parts = {
@@ -258,7 +267,7 @@ function aidEffectFor(comparable, aided, order) {
       regressions: compare(medianOf(without, regressionRate), medianOf(withS, regressionRate), false, COACH.MIN_RATE_DELTA),
       skips: compare(medianOf(without, skipRate), medianOf(withS, skipRate), false, COACH.MIN_RATE_DELTA),
     };
-    out.push({ aid, status: rollUp(parts), parts, ...sizes });
+    out.push({ aid, status: rollUp(parts), parts, ...sizes, reason: null });
   }
   return out;
 }
@@ -283,13 +292,18 @@ function paceBaseFor(comparable, refScreen) {
 // sessions: oldest first, `{ id, kind: 'reference'|'new', passageId?, aid?, startedAt, screen: {w,h}, metrics }`,
 // metrics as returned by applyQualityRule. Returns
 // `{ status: 'ok'|'need_more', comparable, excluded, findings, progress, aidEffect, paceBase }`;
-// `aidEffect` is `[{ aid, status, parts, withN, withoutN }]` (progress-like status) and `paceBase`
-// is `{ wpm: number|null, screen: {w,h}|null }`. Everything except those two sees plain sessions only.
+// `aidEffect` is `[{ aid, status, parts, withN, withoutN, reason }]` (progress-like status; `reason`
+// is 'thin' | 'not_interleaved' | null), `paceBase` is `{ wpm: number|null, screen: {w,h}|null }`, and
+// `aided` is how many reliable aided sessions (any screen) exist. Everything except `aidEffect` and
+// `paceBase` sees plain sessions only.
 function coachFor(sessions) {
   const reliable = (Array.isArray(sessions) ? sessions : [])
     .filter((s) => s && s.metrics && typeof s.metrics === 'object' && s.metrics.reliable === true);
   const plain = reliable.filter((s) => !isAided(s));
-  const base = { findings: [], progress: { status: 'hold', parts: { ...HOLD_PARTS } }, aidEffect: [], paceBase: { wpm: null, screen: null } };
+  // `aided`: reliable aided sessions on any screen. A child measured mostly with aids has no plain
+  // record to judge from; the panel uses this count to say so instead of a bare "need more".
+  const aidedCount = reliable.length - plain.length;
+  const base = { findings: [], progress: { status: 'hold', parts: { ...HOLD_PARTS } }, aidEffect: [], aided: aidedCount, paceBase: { wpm: null, screen: null } };
   if (!plain.length) {
     return { status: 'need_more', comparable: 0, excluded: 0, ...base };
   }
@@ -309,6 +323,7 @@ function coachFor(sessions) {
     findings: findingsFor(comparable),
     progress: progressFor(comparable),
     aidEffect: aidEffectFor(comparable, aided, order),
+    aided: aidedCount,
     paceBase,
   };
 }

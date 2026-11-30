@@ -22,8 +22,12 @@ const parseId = (raw) => (/^\d{1,15}$/.test(raw) ? Number(raw) : null);
 function createReportsRouters({ db, now }) {
   const q = {
     child: db.prepare('SELECT id FROM children WHERE id = ? AND (teacher_id = ? OR ? = 1)'),
+    // Plain reading only: a session with a reading aid (chunks / pace / both) is not the child's own
+    // speed (a pace band sets it), so it never feeds the parent-visible trend. NULL = an older plain row.
     trend: db.prepare(
-      "SELECT started_at, metrics_json FROM read_sessions WHERE child_id = ? AND kind = 'reference' ORDER BY started_at, id",
+      `SELECT started_at, metrics_json FROM read_sessions
+       WHERE child_id = ? AND kind = 'reference' AND (aid IS NULL OR aid NOT IN ('chunks', 'pace', 'both'))
+       ORDER BY started_at, id`,
     ),
     ownSession: db.prepare(
       `SELECT s.id, c.teacher_id FROM read_sessions s JOIN children c ON c.id = s.child_id

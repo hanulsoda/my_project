@@ -163,11 +163,42 @@ test('marks after the added safe endings, and leaves near-misses unmarked', () =
   assert.deepEqual(chunkEnds(['아이는', '운동장에서', '친구를', '오래', '기다렸고', '돌아왔다.']), [], '-고 stays out');
 });
 
+test('CHUNK.EXCLUDE: nouns and adverbs that only look like an ending word are never marked', () => {
+  const EXCLUDED = ['바다가', '판다가', '사이다가', '계속해서', '조심해서', '집중해서', '반복해서', '대신해서', '통해서'];
+  assert.deepEqual([...CHUNK.EXCLUDE], EXCLUDED);
+  assert.ok(Object.isFrozen(CHUNK.EXCLUDE));
+  for (const w of EXCLUDED) {
+    // each one ends like a listed ending, so without the list it would be marked ...
+    assert.ok(CHUNK.ENDINGS.some((e) => w.endsWith(e)), `${w} looks like an ending word`);
+    // ... and with the list it is not, mid-sentence, with the gap and cap rules out of the way
+    const words = ['아이는', '오늘', w, '아주', '천천히', '조용히', '걸어갔다.'];
+    assert.deepEqual(chunkEnds(words), [], w);
+    // surrounding punctuation does not bring it back (quotes, brackets)
+    assert.deepEqual(chunkEnds(['아이는', '오늘', `"${w}`, '아주', '천천히', '조용히', '걸어갔다.']), [], `"${w}`);
+    assert.deepEqual(chunkEnds(['아이는', '오늘', `(${w})`, '아주', '천천히', '조용히', '걸어갔다.']), [], `(${w})`);
+  }
+  // a normal connective ending word right next to the same frame is still marked
+  assert.deepEqual(chunkEnds(['아이는', '오늘', '먹었지만', '아주', '천천히', '조용히', '걸어갔다.']), [2]);
+  assert.deepEqual(chunkEnds(['아이는', '오늘', '청소해서', '아주', '천천히', '조용히', '걸어갔다.']), [2], '-해서 on a real verb stays marked');
+  // the exact-word rule: a longer word that merely contains an excluded word is judged by its own ending
+  assert.deepEqual(chunkEnds(['아이는', '오늘', '큰바다가', '아주', '천천히', '조용히', '걸어갔다.']), [2], 'only the exact word is excluded');
+  // the real sentences that motivated the list
+  assert.deepEqual(marked('아이는 파란 바다가 보이는 언덕에 올라가 오래 앉아 있었다.'), []);
+  assert.deepEqual(marked('우리는 집중해서 읽을 때 글의 뜻이 더 잘 들어온다.'), []);
+});
+
+test('CHUNK.EXCLUDE: a comma after an excluded word still marks it (the comma rule runs first)', () => {
+  // A comma is a real clause boundary the writer drew; the exclusion is only for the ending guess.
+  assert.deepEqual(chunkEnds(['아이는', '오늘', '계속해서,', '아주', '천천히', '조용히', '걸어갔다.']), [2]);
+  assert.deepEqual(chunkEnds(['아이는', '오늘', '바다가,', '아주', '천천히', '조용히', '걸어갔다.']), [2]);
+});
+
 test('CHUNK is frozen', () => {
   assert.ok(Object.isFrozen(CHUNK));
   assert.ok(Object.isFrozen(CHUNK.ENDINGS));
   assert.ok(Object.isFrozen(CHUNK.CONJUNCTIONS));
-  for (const k of ['ENDINGS', 'CONJUNCTIONS', 'MIN_GAP', 'MAX_PER_WORDS', 'MIN_ENDING_WORD_CHARS', 'MIN_TAIL_WORDS']) {
+  assert.ok(Object.isFrozen(CHUNK.EXCLUDE));
+  for (const k of ['ENDINGS', 'CONJUNCTIONS', 'EXCLUDE', 'MIN_GAP', 'MAX_PER_WORDS', 'MIN_ENDING_WORD_CHARS', 'MIN_TAIL_WORDS']) {
     assert.ok(k in CHUNK, k);
   }
 });

@@ -183,7 +183,7 @@ test('coachView aidLines labels and counts for chunks/pace/both', () => {
     aidItem('both', 'hold', { withN: 0, withoutN: 0 }),
   ]));
   assert.deepEqual(v.aidLines.map((l) => [l.aid, l.label]), [['chunks', '끊어 읽기 표시'], ['pace', '속도 띠'], ['both', '표시와 띠 함께']]);
-  assert.deepEqual(v.aidLines.map((l) => l.counts), ['도움 있음 3번 · 도움 없음 2번', '도움 있음 1번 · 도움 없음 3번', '도움 있음 0번 · 도움 없음 0번']);
+  assert.deepEqual(v.aidLines.map((l) => l.counts), ['도움 있음 3번 · 도움 없음 2번 (최근 비교한 기록)', '도움 있음 1번 · 도움 없음 3번 (최근 비교한 기록)', '도움 있음 0번 · 도움 없음 0번 (최근 비교한 기록)']);
   assert.equal(v.aidLines[0].partsLine, '속도 비슷 · 되돌아가기 나아짐 · 건너뜀 판단 보류', 'reuses coachPartsLine');
   assert.equal(v.aidLines[1].partsLine, '속도 판단 보류 · 되돌아가기 나아짐 · 건너뜀 비슷', 'pace: speed is on hold');
   for (const l of v.aidLines) assert.deepEqual(Object.keys(l).sort(), ['aid', 'counts', 'label', 'partsLine', 'statusLabel']);
@@ -200,6 +200,41 @@ test('coachView aidLines statusLabel for all five statuses', () => {
   for (const [status, label] of Object.entries(expected)) {
     assert.equal(coachView(okCoach([aidItem('chunks', status)])).aidLines[0].statusLabel, label, status);
   }
+});
+
+test('coachView aidLines: not_interleaved reads as a hold that asks for alternating records; thin and null keep the old hold wording', () => {
+  const NEED = '도움 없음과 번갈아 잰 기록이 필요해요';
+  const label = (extra) => coachView(okCoach([aidItem('chunks', 'hold', extra)])).aidLines[0].statusLabel;
+  assert.equal(label({ reason: 'not_interleaved' }), NEED);
+  assert.equal(label({ reason: 'thin' }), '판단하기엔 기록이 부족해요');
+  assert.equal(label({ reason: null }), '판단하기엔 기록이 부족해요');
+  assert.equal(label({}), '판단하기엔 기록이 부족해요', 'an answer without `reason` (older server) is the plain hold');
+  assert.equal(label({ reason: 'bogus' }), '판단하기엔 기록이 부족해요');
+  // never a verdict: even a stray non-hold status with that reason is shown as the hold wording
+  assert.equal(coachView(okCoach([aidItem('chunks', 'better', { reason: 'not_interleaved' })])).aidLines[0].statusLabel, NEED);
+  // a judged item keeps its status wording
+  assert.equal(coachView(okCoach([aidItem('chunks', 'better', { reason: null })])).aidLines[0].statusLabel, '도움 없음보다 나아 보여요');
+});
+
+test('coachView need_more: with aided records the note says plain records are missing; without, the old wording stays', () => {
+  const NEED_PLAIN = '도움 없이 측정한 기록이 더 필요해요. 읽기 도움을 켠 측정은 코치 판단에 쓰지 않아요.';
+  const base = { status: 'need_more', comparable: 0, excluded: 0, findings: [], progress: HOLD, aidEffect: [] };
+  const aided = coachView({ ...base, aided: 4 });
+  assert.ok(aided.note.startsWith(NOTE));
+  assert.ok(aided.note.includes(NEED_PLAIN));
+  assert.doesNotMatch(aided.note, /측정이 더 필요해요/, 'the generic line is replaced, not repeated');
+  for (const c of [{ ...base, aided: 0 }, base, { ...base, aided: 'x' }, { ...base, aided: -1 }, { ...base, aided: 1.5 }]) {
+    const v = coachView(c);
+    assert.ok(v.note.includes('측정이 더 필요해요.'), JSON.stringify(c.aided));
+    assert.doesNotMatch(v.note, /도움 없이 측정한 기록/);
+  }
+  // with another-screen records both lines show
+  const both = coachView({ ...base, aided: 2, excluded: 1 });
+  assert.ok(both.note.includes(NEED_PLAIN) && both.note.includes('다른 화면 크기 기록 1건은 비교에 쓰지 않았어요'));
+  // status ok: never the need-more note, aided or not
+  const ok = coachView({ status: 'ok', comparable: 4, excluded: 0, findings: [], progress: HOLD, aided: 5 });
+  assert.doesNotMatch(ok.note, /더 필요해요/);
+  assert.deepEqual(Object.keys(aided).sort(), ['aidLines', 'aidNote', 'note', 'partsLine', 'progressLabel', 'rows', 'title']);
 });
 
 test('coachView aidNote always present when aidLines non-empty and empty list gives no block', () => {
@@ -222,7 +257,7 @@ test('coachView unknown aid or status values do not throw and fall back to hold 
   assert.ok(v.aidLines.length >= 2);
   assert.equal(v.aidLines[0].statusLabel, '판단하기엔 기록이 부족해요');
   assert.equal(v.aidLines[1].partsLine, '');
-  assert.equal(v.aidLines[1].counts, '도움 있음 0번 · 도움 없음 0번');
+  assert.equal(v.aidLines[1].counts, '도움 있음 0번 · 도움 없음 0번 (최근 비교한 기록)');
   assert.ok(v.aidLines.every((l) => ['chunks', 'pace', 'both'].includes(l.aid)), 'unknown aid kinds are not drawn');
   assert.equal(v.aidLines.at(-1).aid, 'pace');
   assert.equal(v.aidLines.at(-1).statusLabel, '판단하기엔 기록이 부족해요');
