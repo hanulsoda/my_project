@@ -12,7 +12,7 @@
   const {
     api, h, GRADE_LABEL, layoutPassage, fitFontPx, makeMeasure, planReading, fillColumn, FILL, runBallCalibration, startCapture,
     startPractice, PRACTICE_TEXT, CALIBRATION_SECONDS, watchGeometry, geometryOf,
-    CALIB, checkResult, resultKind, calibrationRecord, applyProfile, startPostureCheck, runDotCheck, longPressToggle,
+    CALIB, checkResult, resultKind, calibrationRecord, applyProfile, postureHint, startPostureCheck, runDotCheck, longPressToggle,
   } = window.ReadingApp;
   const $ = (id) => document.getElementById(id);
   const SCREENS = ['s-loading', 's-error', 's-consent', 's-setup', 's-small', 's-ready', 's-check', 's-sending', 's-fail', 's-finish'];
@@ -42,6 +42,8 @@
   let calibration = null; // calibrationRecord() of the latest check, sent with the upload
   let basePitchPx = null; // line pitch of the 지문 기본 크기 layout
   let profile = null; // applyProfile() of a saved check (errPx for the layout), or null
+  let savedCheck = null; // the saved passed check as the server sent it (screen, posture): only for the 자리 잡기 hint
+  let sittingBox = null; // posture.lastBox() when the child pressed 공 따라가기 start: {cx, cy, w} or null
 
   // A phone (also turned sideways) or a viewport under 600px cannot measure (screen-size.js).
   const phoneRefused = () => window.ReadingApp.screenSize.phoneRefusal({ viewportW: window.innerWidth, screenW: window.screen.width, screenH: window.screen.height });
@@ -314,8 +316,16 @@
   }
 
   // ---- ① 자리 잡기 ----------------------------------------------------------------------------
+  // The saved-posture line (calib-check postureHint): only with a saved passed check that has a
+  // posture, a similar screen and a 'good' current screen. It never blocks the start.
+  function savedHint(nowPosture, screen) {
+    if (!savedCheck) return null;
+    return postureHint(savedCheck.posture, nowPosture, savedCheck.screen, { w: window.innerWidth, h: window.innerHeight }, screen);
+  }
+
   function enterReady() {
     round = 0;
+    sittingBox = null;
     show('s-ready');
     $('ready-profile').hidden = !profile;
     $('ready-profile').textContent = profile ? profile.teacherLine : '';
@@ -324,14 +334,14 @@
     posture = startPostureCheck(window.webgazer, {
       root: $('s-ready'), title: $('ready-title'), preview: $('ready-preview'), start: $('calibrate'),
       cards: { position: card('position'), distance: card('distance'), brightness: card('brightness') },
-      childNote: $('ready-child-note'), childNoteText: $('ready-child-text'), teacherLine: $('ready-teacher'),
-    });
+      childNote: $('ready-child-note'), childNoteText: $('ready-child-text'), teacherLine: $('ready-teacher'), hint: $('ready-hint'),
+    }, { savedHint });
   }
 
   // ---- calibration, rehearsal and reading -------------------------------------------------
   async function onCalibrate() {
     if ($('calibrate').disabled) return;
-    if (posture) { posture.stop(); posture = null; }
+    if (posture) { sittingBox = posture.lastBox(); posture.stop(); posture = null; }
     await calibrateAndCheck();
   }
 
@@ -347,7 +357,8 @@
     const result = checkResult(perDot, pitch);
     if (!result.passed) round++;
     const sizeMode = fillMode ? 'fill' : 'base';
-    calibration = calibrationRecord(result, { attempts, screen: { w: window.innerWidth, h: window.innerHeight }, sizeMode, checkedAt: Date.now() });
+    const sat = sittingBox ? { faceW: sittingBox.w, cx: sittingBox.cx, cy: sittingBox.cy } : null; // raw (unmirrored) numbers
+    calibration = calibrationRecord(result, { attempts, screen: { w: window.innerWidth, h: window.innerHeight }, sizeMode, checkedAt: Date.now(), posture: sat });
     window.ReadingApp.checkDebug = { ...result, pitchPx: pitch, perDot }; // for checking only; not uploaded
     showCheck(resultKind(result.passed, round), result);
   }
@@ -492,6 +503,11 @@
     }
   }
 
+  // The child's latest passed check, for the 자리 잡기 hint only; 404 (none) or any failure -> null.
+  async function loadLatestCheck() {
+    try { return await api.get(`/api/children/${child.id}/calibration-profile`); } catch { return null; }
+  }
+
   // Pre-selects the saved size mode and (teacher) passage kind, level and reference passage.
   async function applyPrefs(p) {
     const size = document.querySelector(`input[name="size"][value="${p.sizeMode === 'base' ? 'base' : 'fill'}"]`);
@@ -539,7 +555,8 @@
     longPressToggle($('check-corner'), $('check-pill'), CALIB.LONG_PRESS_MS);
     show('s-setup');
     const saved = await loadProfile();
-    if (!saved) return;
+    if (!saved) { savedCheck = await loadLatestCheck(); return; } // a teacher's plain start: the hint only, no layout value
+    savedCheck = saved.data;
     profile = applyProfile(saved.data, { w: window.innerWidth, h: window.innerHeight });
     if (!profile) {
       if (saved.asked) setupError('저장된 보정값을 찾지 못했어요. 보통 방법으로 시작해 주세요.');

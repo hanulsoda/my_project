@@ -41,6 +41,7 @@
     LAYOUT_ERR_MAX_PX: 400, // the layout accepts an expected error up to this (read.js errPx range)
     SCREEN_DIFF_RATIO: 0.15, // saved vs current screen: more than 15% in width or height -> say so
     PROFILE_STALE_DAYS: 90, // older profiles are still offered, labelled
+    POSTURE_NEAR: 0.04, // saved posture: a face width or centre differing by more than this (frame fraction) -> hint
   });
 
   const DAY_MS = 86400000;
@@ -227,8 +228,16 @@
     return attempts >= t.RESET_AFTER ? 'reset' : 'retry';
   }
 
+  // posture = { faceW, cx, cy }: the face-box width and the RAW (unmirrored) face-box centre, each a
+  // fraction of the camera frame (faceBox() w, cx, cy). Only these three numbers; else null.
+  function cleanPosture(p) {
+    if (!p || typeof p !== 'object') return null;
+    const { faceW, cx, cy } = p;
+    return [faceW, cx, cy].every((v) => typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= 1) ? { faceW, cx, cy } : null;
+  }
+
   // The `calibration` field of the session upload: numbers only.
-  function calibrationRecord(result, { attempts, screen, sizeMode, checkedAt }) {
+  function calibrationRecord(result, { attempts, screen, sizeMode, checkedAt, posture }) {
     if (!result || !Number.isFinite(result.errPx)) return null;
     return {
       errPx: result.errPx,
@@ -239,6 +248,7 @@
       screen: { w: Math.round(screen.w), h: Math.round(screen.h) },
       sizeMode,
       checkedAt,
+      posture: cleanPosture(posture),
     };
   }
 
@@ -246,6 +256,25 @@
   function screenDiffers(saved, now, ratio = CALIB.SCREEN_DIFF_RATIO) {
     if (!saved || !now || !(saved.w > 0) || !(saved.h > 0)) return false;
     return Math.abs(now.w - saved.w) / saved.w > ratio || Math.abs(now.h - saved.h) / saved.h > ratio;
+  }
+
+  // The saved-posture hint on 자리 잡기: one line, or null. An extra to the absolute ranges (CALIB
+  // WIDTH_*, POS_*), never against them: it is only offered when the current screen is 'good'
+  // (readyScreen from readyState), so the cards and this line cannot contradict each other.
+  // saved / now: { faceW, cx, cy } (raw, unmirrored). Needs a saved screen near the current one.
+  // Direction words follow positionCard: the preview is mirrored, so the face has to go the way
+  // that brings its mirrored centre (1 - cx) back to the saved one.
+  function postureHint(saved, now, screenSaved, screenNow, readyScreen, t = CALIB) {
+    if (readyScreen !== 'good') return null;
+    const s = cleanPosture(saved); const n = cleanPosture(now);
+    if (!s || !n) return null;
+    if (screenDiffers(screenSaved, screenNow, t.SCREEN_DIFF_RATIO)) return null;
+    if (Math.abs(n.faceW - s.faceW) > t.POSTURE_NEAR) {
+      return n.faceW < s.faceW ? '지난번보다 조금 더 가까이 앉아 보세요' : '지난번보다 조금 더 멀리 앉아 보세요';
+    }
+    if (Math.abs(n.cx - s.cx) > t.POSTURE_NEAR) return n.cx > s.cx ? '지난번처럼 조금 오른쪽으로' : '지난번처럼 조금 왼쪽으로';
+    if (Math.abs(n.cy - s.cy) > t.POSTURE_NEAR) return n.cy > s.cy ? '지난번처럼 조금 위로' : '지난번처럼 조금 아래로';
+    return null;
   }
 
   // profile: GET /api/children/:id/calibration-profile; screenNow: {w, h} of this window.
@@ -273,7 +302,7 @@
 
   const exported = {
     CALIB, median, faceBox, lumaStats, positionCard, distanceCard, brightnessCard, readyState, createStabilizer,
-    dotError, checkResult, resultKind, calibrationRecord, screenDiffers, applyProfile, calibrationSummary,
+    dotError, checkResult, resultKind, calibrationRecord, screenDiffers, postureHint, applyProfile, calibrationSummary,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = exported;
   if (root) root.ReadingApp = Object.assign(root.ReadingApp || {}, exported);

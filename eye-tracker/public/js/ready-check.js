@@ -43,14 +43,29 @@
 
   const PILL = { good: '좋아요', adjust: '맞춰 봐요', wait: '확인하고 있어요' };
 
-  // els: { title, preview, guide, cards: {position, distance, brightness}, childNote, teacherLine, start }
-  // Each card element holds [data-hint] and [data-pill]. Returns { stop() }.
-  function startPostureCheck(webgazer, els, { doc = document, now = () => performance.now(), onState } = {}) {
+  // els: { title, preview, guide, cards: {position, distance, brightness}, childNote, teacherLine, start,
+  //         hint (optional: the saved-posture line) }
+  // Each card element holds [data-hint] and [data-pill].
+  // savedHint(nowPosture {faceW, cx, cy} | null, shownScreen) -> text | null: the saved-posture hint
+  // (calib-check postureHint); asked every tick, shown only while the shown screen is 'good', and
+  // changed only when the same text comes twice in a row (like the cards).
+  // Returns { stop(), lastBox() }: lastBox() is the last face box {cx, cy, w} seen while the shown
+  // screen was stable (what the child sat like when pressing start), or null.
+  function startPostureCheck(webgazer, els, { doc = document, now = () => performance.now(), onState, savedHint } = {}) {
     const { readyState, createStabilizer, CALIB } = RA();
     const reader = createPostureReader(webgazer, doc, now);
     const stable = createStabilizer(CALIB.STABLE_TICKS);
     let timer = null;
     let shownCards = {};
+    let shownScreen = null;
+    let stableBox = null;
+    let hintStable = createStabilizer(CALIB.STABLE_TICKS);
+
+    function setHint(text) {
+      if (!els.hint) return;
+      els.hint.textContent = text || '';
+      els.hint.hidden = !text;
+    }
 
     function attachPreview() {
       const feed = doc.getElementById('webgazerVideoFeed');
@@ -73,6 +88,9 @@
         el.querySelector('[data-pill]').textContent = PILL[c.state];
       }
       shownCards = st.cards;
+      // The saved-posture hint never outlives a screen that asks for an adjustment.
+      if (st.screen !== 'good' && shownScreen === 'good') { setHint(null); hintStable = createStabilizer(CALIB.STABLE_TICKS); }
+      shownScreen = st.screen;
       els.root.dataset.screen = st.screen;
       els.start.disabled = !st.startEnabled;
       els.childNote.hidden = !st.childNote;
@@ -88,11 +106,19 @@
       if (inputs.cameraReady) attachPreview();
       const st = readyState(inputs);
       if (stable.push(st.key)) render(st);
+      if (inputs.box && st.key === stable.shown) stableBox = { cx: inputs.box.cx, cy: inputs.box.cy, w: inputs.box.w };
+      if (savedHint && shownScreen === 'good') {
+        const b = inputs.box;
+        // Both the shown screen and this tick's own reading must be 'good'.
+        const text = st.screen === 'good' ? savedHint(b ? { faceW: b.w, cx: b.cx, cy: b.cy } : null, 'good') : null;
+        if (hintStable.push(text || '')) setHint(text);
+      }
     }
 
     tick();
     timer = setInterval(tick, CALIB.TICK_MS);
     return {
+      lastBox() { return stableBox ? { ...stableBox } : null; },
       stop() {
         if (timer !== null) clearInterval(timer);
         timer = null;

@@ -159,8 +159,81 @@ test('resultKind: pass, first failure -> retry, second -> back to 자리 잡기'
 test('calibrationRecord: numbers only', () => {
   const rec = C.calibrationRecord({ errPx: 96, vErrPx: 38, hErrPx: 80, passed: true, shownPx: 100, perDot: [1] },
     { attempts: 2, screen: { w: 1280.2, h: 720 }, sizeMode: 'fill', checkedAt: 5 });
-  assert.deepEqual(rec, { errPx: 96, vErrPx: 38, hErrPx: 80, passed: true, attempts: 2, screen: { w: 1280, h: 720 }, sizeMode: 'fill', checkedAt: 5 });
+  assert.deepEqual(rec, { errPx: 96, vErrPx: 38, hErrPx: 80, passed: true, attempts: 2, screen: { w: 1280, h: 720 }, sizeMode: 'fill', checkedAt: 5, posture: null });
   assert.equal(C.calibrationRecord({ errPx: null }, { attempts: 1, screen: { w: 1, h: 1 } }), null);
+});
+
+test('calibrationRecord carries posture and null posture', () => {
+  const result = { errPx: 96, vErrPx: 38, hErrPx: 80, passed: true };
+  const base = { attempts: 1, screen: { w: 1280, h: 720 }, sizeMode: 'fill', checkedAt: 5 };
+  const posture = { faceW: 0.27, cx: 0.52, cy: 0.46 };
+  assert.deepEqual(C.calibrationRecord(result, { ...base, posture }).posture, posture, 'raw numbers, as given');
+  assert.equal(C.calibrationRecord(result, { ...base, posture: null }).posture, null);
+  assert.equal(C.calibrationRecord(result, base).posture, null, 'no posture -> null');
+  // Anything that is not the three finite numbers is dropped (numbers only, never extra keys).
+  assert.deepEqual(C.calibrationRecord(result, { ...base, posture: { ...posture, x0: 0.1, landmarks: [[1, 2]] } }).posture, posture);
+  assert.equal(C.calibrationRecord(result, { ...base, posture: { faceW: 0.27, cx: 0.5 } }).posture, null);
+  assert.equal(C.calibrationRecord(result, { ...base, posture: { faceW: 'x', cx: 0.5, cy: 0.5 } }).posture, null);
+});
+
+// ---- postureHint: the saved-posture hint on 자리 잡기 ---------------------------------------------
+const SCREEN = { w: 1280, h: 720 };
+const hint = (saved, now, over = {}) => C.postureHint(
+  saved, now, over.screenSaved === undefined ? SCREEN : over.screenSaved, over.screenNow === undefined ? SCREEN : over.screenNow,
+  'ready' in over ? over.ready : 'good',
+);
+const SAVED = { faceW: 0.27, cx: 0.5, cy: 0.46 };
+
+test('CALIB.POSTURE_NEAR is a frozen estimate of 0.04', () => {
+  assert.equal(CALIB.POSTURE_NEAR, 0.04);
+});
+
+test('postureHint is null when the absolute check is not good', () => {
+  const far = { faceW: 0.2, cx: 0.5, cy: 0.46 }; // would say "closer" if the screen were good
+  for (const ready of ['adjust', 'noface', 'starting', undefined, null]) assert.equal(hint(SAVED, far, { ready }), null, String(ready));
+  assert.equal(hint(SAVED, far, { ready: 'good' }), '지난번보다 조금 더 가까이 앉아 보세요');
+});
+
+test('postureHint is null when screens differ by more than 15%', () => {
+  const far = { faceW: 0.22, cx: 0.5, cy: 0.46 };
+  assert.equal(hint(SAVED, far, { screenNow: { w: 1912, h: 720 } }), null, 'width differs');
+  assert.equal(hint(SAVED, far, { screenNow: { w: 1280, h: 914 } }), null, 'height differs');
+  assert.equal(hint(SAVED, far, { screenNow: { w: 1300, h: 700 } }), '지난번보다 조금 더 가까이 앉아 보세요', 'within 15%');
+  assert.equal(hint(SAVED, far, { screenSaved: null }), '지난번보다 조금 더 가까이 앉아 보세요', 'unknown saved screen is not "different"');
+});
+
+test('postureHint says closer / farther when face width differs by more than POSTURE_NEAR', () => {
+  assert.equal(hint(SAVED, { ...SAVED, faceW: 0.22 }), '지난번보다 조금 더 가까이 앉아 보세요'); // now smaller -> closer
+  assert.equal(hint(SAVED, { ...SAVED, faceW: 0.32 }), '지난번보다 조금 더 멀리 앉아 보세요'); // now larger -> farther
+  // width wins over position when both differ
+  assert.equal(hint(SAVED, { faceW: 0.22, cx: 0.4, cy: 0.5 }), '지난번보다 조금 더 가까이 앉아 보세요');
+});
+
+test('postureHint names the direction like positionCard (the preview is mirrored)', () => {
+  // raw cx now bigger than saved -> mirrored mx smaller -> the face is further left on screen -> move right
+  assert.equal(hint(SAVED, { ...SAVED, cx: 0.56 }), '지난번처럼 조금 오른쪽으로');
+  assert.equal(hint(SAVED, { ...SAVED, cx: 0.44 }), '지난번처럼 조금 왼쪽으로');
+  // cy now smaller (higher in the picture) -> down; bigger -> up
+  assert.equal(hint(SAVED, { ...SAVED, cy: 0.40 }), '지난번처럼 조금 아래로');
+  assert.equal(hint(SAVED, { ...SAVED, cy: 0.52 }), '지난번처럼 조금 위로');
+  // horizontal first, as positionCard does
+  assert.equal(hint(SAVED, { ...SAVED, cx: 0.56, cy: 0.52 }), '지난번처럼 조금 오른쪽으로');
+  // the same direction words as positionCard for the same raw numbers
+  const dir = C.positionCard(box(0.7, 0.46)).text; // raw cx 0.7 -> mx 0.3 -> '조금 오른쪽으로'
+  assert.equal(hint({ ...SAVED, cx: 0.3 }, { ...SAVED, cx: 0.7 }), `지난번처럼 ${dir}`);
+});
+
+test('postureHint is null when the saved posture is within POSTURE_NEAR', () => {
+  assert.equal(hint(SAVED, { faceW: 0.30, cx: 0.53, cy: 0.49 }), null, 'all differences 0.03');
+  assert.equal(hint(SAVED, SAVED), null);
+});
+
+test('postureHint is null for a missing saved posture', () => {
+  assert.equal(hint(null, SAVED), null);
+  assert.equal(hint(undefined, SAVED), null);
+  assert.equal(hint({ faceW: 0.27, cx: 0.5 }, SAVED), null, 'partial');
+  assert.equal(hint(SAVED, null), null, 'no current posture');
+  assert.equal(hint({ faceW: 'x', cx: 0.5, cy: 0.5 }, SAVED), null);
 });
 
 test('applyProfile: errPx for the layout, stale label, screen-size difference', () => {
@@ -235,6 +308,47 @@ test('runDotCheck: 5 dots, no tracker training during the check, mouse training 
   assert.match(doc.body.children[0].children[0].className, /still/, 'reduced motion: no shrinking ring');
 });
 
+test('startPostureCheck: lastBox() and the saved-posture line only on a good screen', (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  // ready-check.js takes root = window when it is loaded: give it one for that moment only.
+  const file = require.resolve('../public/js/ready-check.js');
+  const win = { ReadingApp: { ...C } };
+  globalThis.window = win;
+  delete require.cache[file];
+  const RC = require(file);
+  delete globalThis.window;
+  delete require.cache[file];
+
+  const mkEl = () => ({ dataset: {}, textContent: '', hidden: false, querySelector: () => mkEl(), pause() {}, srcObject: null });
+  const els = {
+    root: mkEl(), title: mkEl(), preview: mkEl(), start: mkEl(), childNote: mkEl(), childNoteText: mkEl(), teacherLine: mkEl(), hint: mkEl(),
+    cards: { position: mkEl(), distance: mkEl(), brightness: mkEl() },
+  };
+  let current = box(0.5, 0.46, 0.22); // inside every absolute range, but a smaller face than the saved one
+  win.ReadingApp.postureHook = () => ({ cameraReady: true, box: current, luma: bright });
+  const saved = { faceW: 0.27, cx: 0.5, cy: 0.46 };
+  const ctl = RC.startPostureCheck({}, els, {
+    doc: { getElementById: () => null, createElement: () => ({ getContext: () => ({}) }) },
+    savedHint: (nowP, screen) => C.postureHint(saved, nowP, SCREEN, SCREEN, screen),
+  });
+  assert.equal(els.root.dataset.screen, 'good');
+  assert.equal(els.hint.textContent, '지난번보다 조금 더 가까이 앉아 보세요');
+  assert.equal(els.hint.hidden, false);
+  assert.deepEqual(ctl.lastBox(), { cx: 0.5, cy: 0.46, w: 0.22 });
+
+  current = box(0.5, 0.46, 0.27); // back to the saved posture: the line goes away
+  t.mock.timers.tick(CALIB.TICK_MS * 2);
+  assert.equal(els.hint.hidden, true);
+  assert.equal(els.hint.textContent, '');
+  assert.deepEqual(ctl.lastBox(), { cx: 0.5, cy: 0.46, w: 0.27 });
+
+  current = box(0.5, 0.46, 0.20); // too far: the absolute check says adjust, so no saved-posture line
+  t.mock.timers.tick(CALIB.TICK_MS * 3);
+  assert.equal(els.root.dataset.screen, 'adjust');
+  assert.equal(els.hint.hidden, true);
+  ctl.stop();
+});
+
 test('read.html / read.js wiring of 자리 잡기 and 보정 확인', () => {
   const html = read('read.html');
   for (const id of ['s-ready', 'ready-preview', 'ready-title', 'card-position', 'card-distance', 'card-brightness', 'calibrate',
@@ -249,6 +363,10 @@ test('read.html / read.js wiring of 자리 잡기 and 보정 확인', () => {
   assert.match(js, /fillDebug \|\| \{\}\)\.pitchPx/, 'the pass rule uses the planned line pitch');
   assert.match(js, /if \(profile\) return profile\.errPx;/, 'the saved errPx feeds the layout input');
   assert.match(js, /payload\.calibration = calibration/);
+  assert.match(html, /id="ready-hint"/, 'the saved-posture line');
+  assert.match(js, /posture: sat/, 'the sitting posture goes into the check record');
+  assert.match(js, /sittingBox = posture\.lastBox\(\)/, 'taken before the posture check is stopped');
+  assert.match(js, /savedCheck = await loadLatestCheck\(\)/, 'a teacher without ?profile= also reads the latest passed check');
   assert.match(js, /showVideoPreview\(false\)\.showPredictionPoints\(false\)/);
   assert.doesNotMatch(read('js/ready-check.js'), /recordScreenPosition\(/, 'the check never trains the tracker');
   assert.doesNotMatch(js + read('js/ready-check.js'), /innerHTML/);
