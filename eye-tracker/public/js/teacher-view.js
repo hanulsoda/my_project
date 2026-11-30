@@ -298,6 +298,52 @@
     }).join(' · ');
   }
 
+  // ---- reading aids (읽기 도움): the chooser's address helper and the "읽기 도움 효과" lines --------
+  // Teachers and the director only. The aid shown here is a comparison of the same child's recent
+  // records with and without the aid (an estimate, not a cause), as GET .../coach's `aidEffect` says.
+  const AID_LABEL = { chunks: '끊어 읽기 표시', pace: '속도 띠', both: '표시와 띠 함께' };
+  const AID_STATUS_LABEL = {
+    better: '도움 없음보다 나아 보여요',
+    same: '큰 차이가 없어요',
+    worse: '도움 없음보다 어려워 보여요',
+    mixed: '부분마다 달라요',
+    hold: '판단하기엔 기록이 부족해요',
+  };
+  const AID_NOTE = '같은 아이의 같은 조건 기록을 비교한 추정이에요. 연습이나 순서의 영향일 수도 있으니 번갈아 측정해 보세요.';
+  const AID_VALUES = ['chunks', 'pace', 'both'];
+
+  // `href` with "&aid=<aid>" (or "?aid=" when it has no query yet). 'none', a missing or an unknown
+  // value gives `href` back unchanged; an `aid=` already in `href` is replaced, never repeated.
+  function withAid(href, aid) {
+    const base = typeof href === 'string' ? href : '';
+    if (!AID_VALUES.includes(aid)) return base;
+    const hash = base.indexOf('#');
+    const rest = hash < 0 ? base : base.slice(0, hash);
+    const tail = hash < 0 ? '' : base.slice(hash);
+    const q = rest.indexOf('?');
+    const path = q < 0 ? rest : rest.slice(0, q);
+    const kept = q < 0 ? [] : rest.slice(q + 1).split('&').filter((p) => p && p.split('=')[0] !== 'aid');
+    kept.push(`aid=${aid}`);
+    return `${path}?${kept.join('&')}${tail}`;
+  }
+
+  const count = (n) => (Number.isInteger(n) && n > 0 ? n : 0);
+
+  // One line per aid kind the answer carries; odd items and unknown kinds are left out, an unknown
+  // status reads as "기록이 부족해요".
+  function aidLines(aidEffect) {
+    if (!Array.isArray(aidEffect)) return [];
+    return aidEffect
+      .filter((e) => e && typeof e === 'object' && AID_VALUES.includes(e.aid))
+      .map((e) => ({
+        aid: e.aid,
+        label: AID_LABEL[e.aid],
+        statusLabel: Object.hasOwn(AID_STATUS_LABEL, e.status) ? AID_STATUS_LABEL[e.status] : AID_STATUS_LABEL.hold,
+        partsLine: coachPartsLine(e.parts),
+        counts: `도움 있음 ${count(e.withN)}번 · 도움 없음 ${count(e.withoutN)}번`,
+      }));
+  }
+
   function coachView(coach) {
     const c = coach && typeof coach === 'object' ? coach : {};
     const notes = [COACH_NOTE];
@@ -312,6 +358,8 @@
         .map((f) => ({ text: f.text, evidence: str(f.evidence), training: coachTraining(f.training) })),
       progressLabel: Object.hasOwn(PROGRESS_LABEL, status) ? PROGRESS_LABEL[status] : PROGRESS_LABEL.hold,
       partsLine: coachPartsLine(c.progress && typeof c.progress === 'object' ? c.progress.parts : null),
+      aidLines: aidLines(c.aidEffect),
+      aidNote: AID_NOTE,
     };
   }
 
@@ -319,7 +367,7 @@
     sessionState, sessionStats, latestSummary, childStats, groupChips, filterChildren, paginate, pageCaption,
     trendStats, shareStatus, maskToken, accountLabel, ROLE_LABEL, actionLabel, ACTION_LABEL, filterAudit, fmtKst, NO_GROUP,
     weekStartKst, daysAgo, agoLabel, isStale, lastMeasuredAt, fmtWeekStart, summaryTiles, trendPlot, STALE_DAYS,
-    auditFilterSummary, trendSize, PHONE_MAX_W, coachView,
+    auditFilterSummary, trendSize, PHONE_MAX_W, coachView, withAid,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = exported;
   if (root) root.ReadingApp = Object.assign(root.ReadingApp || {}, exported);

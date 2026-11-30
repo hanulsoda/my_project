@@ -137,7 +137,7 @@ test('child detail: 측정 시작 is off under 600px with a blue note; the audit
   const js = read('js/children.js');
   assert.match(js, /screenSize\.canMeasureAt\(window\.innerWidth\)/);
   assert.match(js, /측정은 태블릿이나 노트북\(화면 폭 600px 이상\)에서 해요\./);
-  assert.match(js, /if \(child\.consentDate && canHere\) return h\('a'/, 'the link exists only when allowed here');
+  assert.match(js, /if \(child\.consentDate && canHere\) return (?:h\('a'|startLink\()/, 'the link exists only when allowed here (startLink makes the same anchor and carries the chosen 읽기 도움)');
   assert.match(js, /disabled: true, 'aria-describedby': why/);
   assert.match(js, /\$\('audit-filter-open'\)\.addEventListener\('click', \(\) => setSheet\(true\)\)/);
   assert.match(read('children.html'), /id="audit-filter-open"[^>]*aria-haspopup="dialog"/);

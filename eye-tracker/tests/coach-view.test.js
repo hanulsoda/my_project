@@ -5,7 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { coachView } = require('../public/js/teacher-view.js');
+const { coachView, withAid } = require('../public/js/teacher-view.js');
 
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', 'public', f), 'utf8');
 const NOTE = '숫자는 추정이에요. 선생님이 아이를 보며 함께 판단해 주세요.';
@@ -14,7 +14,8 @@ const finding = (id, extra = {}) => ({ id, text: `${id} 문장`, evidence: `${id
 
 test('coachView: need_more says the numbers are estimates and that more measuring is needed', () => {
   const v = coachView({ status: 'need_more', comparable: 1, excluded: 0, findings: [], progress: HOLD });
-  assert.deepEqual(Object.keys(v).sort(), ['note', 'partsLine', 'progressLabel', 'rows', 'title']);
+  assert.deepEqual(Object.keys(v).sort(), ['aidLines', 'aidNote', 'note', 'partsLine', 'progressLabel', 'rows', 'title']);
+  assert.deepEqual(v.aidLines, [], 'no aidEffect: no block');
   assert.equal(v.title, '읽기 코치');
   assert.ok(v.note.startsWith(NOTE));
   assert.ok(v.note.includes('측정이 더 필요해요'));
@@ -166,4 +167,126 @@ test('coach panel CSS: site tokens, wraps long text, phone block keeps it in one
   // the phone block (<=640) stays what mobile.test.js guards; the panel adds to it
   const m = css.slice(css.indexOf('@media (max-width: 640px)'));
   assert.match(m, /\.t-coach-link \{[^}]*min-height: 44px/, 'the training link is a 44px touch target on phones');
+});
+
+// ---- reading aids: the chooser and the "읽기 도움 효과" block (teachers and the director only) ----
+const AID_NOTE = '같은 아이의 같은 조건 기록을 비교한 추정이에요. 연습이나 순서의 영향일 수도 있으니 번갈아 측정해 보세요.';
+const aidItem = (aid, status, extra = {}) => ({
+  aid, status, parts: { speed: 'hold', regressions: 'better', skips: 'same' }, withN: 3, withoutN: 3, ...extra,
+});
+const okCoach = (aidEffect) => ({ status: 'ok', comparable: 7, excluded: 0, findings: [], progress: HOLD, aidEffect });
+
+test('coachView aidLines labels and counts for chunks/pace/both', () => {
+  const v = coachView(okCoach([
+    aidItem('chunks', 'better', { parts: { speed: 'same', regressions: 'better', skips: 'hold' }, withN: 3, withoutN: 2 }),
+    aidItem('pace', 'same', { withN: 1, withoutN: 3 }),
+    aidItem('both', 'hold', { withN: 0, withoutN: 0 }),
+  ]));
+  assert.deepEqual(v.aidLines.map((l) => [l.aid, l.label]), [['chunks', '끊어 읽기 표시'], ['pace', '속도 띠'], ['both', '표시와 띠 함께']]);
+  assert.deepEqual(v.aidLines.map((l) => l.counts), ['도움 있음 3번 · 도움 없음 2번', '도움 있음 1번 · 도움 없음 3번', '도움 있음 0번 · 도움 없음 0번']);
+  assert.equal(v.aidLines[0].partsLine, '속도 비슷 · 되돌아가기 나아짐 · 건너뜀 판단 보류', 'reuses coachPartsLine');
+  assert.equal(v.aidLines[1].partsLine, '속도 판단 보류 · 되돌아가기 나아짐 · 건너뜀 비슷', 'pace: speed is on hold');
+  for (const l of v.aidLines) assert.deepEqual(Object.keys(l).sort(), ['aid', 'counts', 'label', 'partsLine', 'statusLabel']);
+});
+
+test('coachView aidLines statusLabel for all five statuses', () => {
+  const expected = {
+    better: '도움 없음보다 나아 보여요',
+    same: '큰 차이가 없어요',
+    worse: '도움 없음보다 어려워 보여요',
+    mixed: '부분마다 달라요',
+    hold: '판단하기엔 기록이 부족해요',
+  };
+  for (const [status, label] of Object.entries(expected)) {
+    assert.equal(coachView(okCoach([aidItem('chunks', status)])).aidLines[0].statusLabel, label, status);
+  }
+});
+
+test('coachView aidNote always present when aidLines non-empty and empty list gives no block', () => {
+  assert.equal(coachView(okCoach([aidItem('chunks', 'same')])).aidNote, AID_NOTE);
+  assert.equal(coachView(okCoach([aidItem('chunks', 'same'), aidItem('both', 'hold')])).aidNote, AID_NOTE);
+  for (const bad of [okCoach([]), okCoach(undefined), okCoach(null), okCoach('x'), { status: 'ok' }, null, undefined]) {
+    assert.deepEqual(coachView(bad).aidLines, [], JSON.stringify(bad));
+  }
+  assert.equal(coachView(okCoach([])).aidNote, AID_NOTE, 'the note text is fixed; the page draws it only with lines');
+});
+
+test('coachView unknown aid or status values do not throw and fall back to hold wording', () => {
+  const v = coachView(okCoach([
+    aidItem('chunks', 'bogus'),
+    { aid: 'chunks', status: 'better', parts: null, withN: 'x', withoutN: -2 },
+    aidItem('weird', 'better'),
+    null, 7, 'x', {},
+    { aid: 'pace' },
+  ]));
+  assert.ok(v.aidLines.length >= 2);
+  assert.equal(v.aidLines[0].statusLabel, '판단하기엔 기록이 부족해요');
+  assert.equal(v.aidLines[1].partsLine, '');
+  assert.equal(v.aidLines[1].counts, '도움 있음 0번 · 도움 없음 0번');
+  assert.ok(v.aidLines.every((l) => ['chunks', 'pace', 'both'].includes(l.aid)), 'unknown aid kinds are not drawn');
+  assert.equal(v.aidLines.at(-1).aid, 'pace');
+  assert.equal(v.aidLines.at(-1).statusLabel, '판단하기엔 기록이 부족해요');
+});
+
+test('withAid appends &aid= to a start link, replaces an existing one and leaves none alone', () => {
+  assert.equal(withAid('/read.html?child=3', 'chunks'), '/read.html?child=3&aid=chunks');
+  assert.equal(withAid('/read.html?child=3&profile=latest', 'both'), '/read.html?child=3&profile=latest&aid=both');
+  assert.equal(withAid('/read.html?child=3&profile=12', 'pace'), '/read.html?child=3&profile=12&aid=pace');
+  assert.equal(withAid('/read.html?child=3', 'none'), '/read.html?child=3');
+  assert.equal(withAid('/read.html?child=3', 'bogus'), '/read.html?child=3', 'an invalid value is none');
+  assert.equal(withAid('/read.html?child=3', undefined), '/read.html?child=3');
+  assert.equal(withAid('/read.html?child=3&aid=pace', 'chunks'), '/read.html?child=3&aid=chunks', 'replaced, never duplicated');
+  assert.equal(withAid('/read.html?aid=pace&child=3', 'both'), '/read.html?child=3&aid=both');
+  assert.equal(withAid('/read.html?child=3&aid=pace&profile=latest', 'chunks'), '/read.html?child=3&profile=latest&aid=chunks');
+  assert.equal(withAid('/read.html', 'pace'), '/read.html?aid=pace');
+  assert.equal(withAid(withAid('/read.html?child=3', 'pace'), 'both').match(/aid=/g).length, 1);
+});
+
+test('children.js appends &aid= to the three start links and removes it for none', () => {
+  const js = read('js/children.js');
+  assert.match(js, /const \{[^}]*\bwithAid\b[^}]*\} = window\.ReadingApp;/);
+  // one select, labelled 읽기 도움, with the four choices; not stored anywhere
+  assert.match(js, /읽기 도움/);
+  for (const t of ['도움 없음', '끊어 읽기 표시', '속도 띠', '둘 다']) assert.ok(js.includes(t), t);
+  for (const v of ['none', 'chunks', 'pace', 'both']) assert.ok(js.includes(`'${v}'`), v);
+  const block = js.slice(js.indexOf('function aidChooser('), js.indexOf('async function renderDetail'));
+  assert.ok(block.length > 200, 'the chooser exists');
+  assert.doesNotMatch(block, /localStorage|sessionStorage|api\.(post|put|patch)/);
+  assert.doesNotMatch(block, /innerHTML|insertAdjacentHTML|outerHTML/);
+  // all three start links go through the same helper, which remembers the plain address
+  for (const href of ['/read.html?child=${child.id}`', '/read.html?child=${child.id}&profile=latest`', '/read.html?child=${ctx.childId}&profile=${s.id}`']) {
+    assert.ok(js.includes(href), href);
+  }
+  assert.equal((js.match(/startLink\(/g) || []).length, 4, 'one definition + three links');
+  assert.match(js, /dataset\.baseHref/);
+  assert.match(js, /withAid\(a\.dataset\.baseHref, readingAid\)/, 'none gives back the plain address');
+});
+
+test('children page: the aid-effect block is drawn only from coachView lines, with textContent, and only when there are lines', () => {
+  const js = read('js/children.js');
+  const block = js.slice(js.indexOf('function aidEffectBlock('), js.indexOf('function coachPanel('));
+  assert.ok(block.length > 200, 'the block exists');
+  assert.doesNotMatch(block, /innerHTML|insertAdjacentHTML|outerHTML/);
+  assert.match(block, /v\.aidLines\.length/);
+  assert.match(block, /읽기 도움 효과/);
+  assert.match(block, /v\.aidNote/);
+  assert.match(js.slice(js.indexOf('function coachPanel(')), /aidEffectBlock\(v\)/);
+});
+
+test('aid-effect wording never claims a cause or a diagnosis', () => {
+  const src = read('js/teacher-view.js');
+  const block = src.slice(src.indexOf('const AID_LABEL'), src.indexOf('const exported'));
+  assert.ok(block.length > 300);
+  assert.doesNotMatch(block, /때문에|덕분|효과가 있|원인|난독|진단(?!이 아니)|치료|장애|질환|증상/);
+});
+
+test('aid chooser and block CSS: wraps on phones, 44px select, site tokens only', () => {
+  const css = read('css/teacher.css');
+  const rule = (sel) => { const i = css.indexOf(sel); return i < 0 ? '' : css.slice(i, css.indexOf('}', i)); };
+  for (const sel of ['.t-aid-field {', '.t-aid-line {', '.t-aid-status {']) assert.ok(rule(sel), sel);
+  assert.match(rule('.t-aid-line {'), /overflow-wrap: anywhere/);
+  assert.doesNotMatch(css.slice(css.indexOf('/* 읽기 도움'), css.indexOf('.t-records .t-panel-head')), /#[0-9a-fA-F]{3,6}\b/);
+  const m = css.slice(css.indexOf('@media (max-width: 640px)'));
+  assert.match(m, /\.t-aid-field \{[^}]*grid-column: 1 \/ -1/, 'the chooser takes the full row on phones');
+  assert.match(m, /\.t-aid-select \{[^}]*min-height: 44px/);
 });

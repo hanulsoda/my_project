@@ -10,7 +10,7 @@
     sessionState, sessionStats, latestSummary, groupChips, filterChildren, paginate, pageCaption,
     shareStatus, maskToken, accountLabel, ROLE_LABEL, actionLabel, ACTION_LABEL, filterAudit, fmtKst,
     summaryTiles, lastMeasuredAt, fmtWeekStart, agoLabel, isStale, trendPlot, auditFilterSummary, trendSize, PHONE_MAX_W, screenSize,
-    calibrationSummary, CALIB, coachView,
+    calibrationSummary, CALIB, coachView, withAid,
   } = window.ReadingApp;
   const { createSessionsStore, trackLastMeasured } = window.ReadingApp.sessionsStore;
   const $ = (id) => document.getElementById(id);
@@ -443,6 +443,19 @@
     return h('div', { class: 'cd-note' }, icon('warn', 15), h('span', {}, text));
   }
 
+  // 읽기 도움 (reading aid) for the next measurement, chosen on this page and kept nowhere: every visit
+  // to a child starts at 'none'. The three start links ('측정 시작', '저장된 보정값으로 측정' and each
+  // record's '이 값으로 측정') are made by startLink, which remembers the plain address in
+  // data-base-href so that choosing again (or choosing 'none') rewrites the href from the plain one.
+  let readingAid = 'none';
+  let startLinks = [];
+  function startLink(cls, baseHref, ...children) {
+    const a = h('a', { class: cls, href: withAid(baseHref, readingAid) }, ...children);
+    a.dataset.baseHref = baseHref;
+    startLinks.push(a);
+    return a;
+  }
+
   // 보정 확인 of one record (teacher only): '보정: 오차 약 N px · 합격 · 화면 WxH' and, for a passed
   // check, '이 값으로 측정' (read.html?profile=<session id>). Older than 90 days: still offered, labelled.
   const calibStale = (c) => Number.isFinite(c.checkedAt) && Date.now() - c.checkedAt > CALIB.PROFILE_STALE_DAYS * 86400000;
@@ -452,7 +465,7 @@
     const c = s.calibration;
     const reuse = c.passed
       ? (ctx.canMeasure()
-        ? h('a', { class: 'cd-btn is-soft t-calib-reuse', href: `/read.html?child=${ctx.childId}&profile=${s.id}` }, '이 값으로 측정')
+        ? startLink('cd-btn is-soft t-calib-reuse', `/read.html?child=${ctx.childId}&profile=${s.id}`, '이 값으로 측정')
         : h('button', { type: 'button', class: 'cd-btn is-soft t-calib-reuse', disabled: true }, '이 값으로 측정'))
       : null;
     return h('div', { class: 't-calib-row' },
@@ -713,6 +726,19 @@
     return li;
   }
 
+  // "읽기 도움 효과": per aid, how the child's recent records with it compare with the ones without it
+  // (coachView's aidLines). Nothing is drawn when there are no lines (older answers, too few records).
+  function aidEffectBlock(v) {
+    if (!v.aidLines.length) return null;
+    return h('div', { class: 't-aid-effect' },
+      h('h3', { class: 't-aid-title' }, '읽기 도움 효과'),
+      h('ul', { class: 't-aid-list' }, v.aidLines.map((l) => h('li', { class: 't-aid-line' },
+        h('p', { class: 't-aid-head' }, h('span', { class: 't-aid-name' }, l.label), h('span', { class: 't-aid-status' }, l.statusLabel)),
+        l.partsLine ? h('p', { class: 't-aid-parts' }, l.partsLine) : null,
+        h('p', { class: 't-aid-counts' }, l.counts)))),
+      h('p', { class: 't-coach-note' }, icon('info', 14), h('span', {}, v.aidNote)));
+  }
+
   function coachPanel(coachPromise) {
     const panel = h('section', { class: 'cd-panel t-coach', id: 'coach-panel', 'aria-labelledby': 'coach-title', hidden: true });
     coachPromise.then((coach) => {
@@ -730,6 +756,7 @@
         v.partsLine ? h('p', { class: 't-coach-parts' }, v.partsLine) : null,
         h('p', { class: 't-coach-note' }, icon('info', 14), h('span', {}, v.note)),
         body,
+        aidEffectBlock(v),
       ].filter(Boolean));
       panel.hidden = false;
     }).catch((err) => {
@@ -739,11 +766,27 @@
     return { panel };
   }
 
+  // The one "읽기 도움" select of the detail page. Changing it rewrites every start link made so far
+  // (also the records not shown yet) and every one made later (the 600px rule rebuilds two of them).
+  const AID_CHOICES = [['none', '도움 없음'], ['chunks', '끊어 읽기 표시'], ['pace', '속도 띠'], ['both', '둘 다']];
+  function aidChooser() {
+    const select = h('select', { class: 'cd-input t-aid-select', id: 'aid-select' },
+      AID_CHOICES.map(([value, text]) => h('option', { value }, text)));
+    select.value = readingAid;
+    select.addEventListener('change', () => {
+      readingAid = AID_CHOICES.some(([value]) => value === select.value) ? select.value : 'none';
+      for (const a of startLinks) a.setAttribute('href', withAid(a.dataset.baseHref, readingAid));
+    });
+    return h('div', { class: 't-aid-field' }, h('label', { for: 'aid-select' }, '읽기 도움'), select);
+  }
+
   async function renderDetail(child, tab) {
     const box = $('view-detail');
     const ticket = ++detailToken;
     const opts = detailOpts;
     detailOpts = {};
+    readingAid = 'none';
+    startLinks = [];
     let sessions; let trend; let passages = [];
     box.replaceChildren(h('p', { class: 'dh-ph-sub' }, '불러오는 중…'));
     // Asked at the same time as the rest, never waited for: a failure only hides the coach panel.
@@ -799,7 +842,7 @@
     const phoneNote = h('div', { class: 'cd-msg t-phone-note', id: 'phone-note' }, icon('info', 15),
       h('span', {}, '측정은 태블릿이나 노트북(화면 폭 600px 이상)에서 해요. 휴대폰에서는 기록 보기와 보호자 링크 보내기를 할 수 있어요.'));
     const makeStart = (canHere) => {
-      if (child.consentDate && canHere) return h('a', { class: 'cd-btn is-primary lg t-start-btn', href: `/read.html?child=${child.id}` }, icon('eye', 16), '측정 시작');
+      if (child.consentDate && canHere) return startLink('cd-btn is-primary lg t-start-btn', `/read.html?child=${child.id}`, icon('eye', 16), '측정 시작');
       const why = [child.consentDate ? null : note.id, canHere ? null : phoneNote.id].filter(Boolean).join(' ');
       return h('button', { type: 'button', class: 'cd-btn is-primary lg t-start-btn', disabled: true, 'aria-describedby': why }, icon('eye', 16), '측정 시작');
     };
@@ -807,7 +850,7 @@
     const hasProfile = sessions.some((s) => s.calibration && s.calibration.passed === true);
     const makeSaved = (can) => {
       if (!hasProfile) return h('span', { hidden: true });
-      if (child.consentDate && can) return h('a', { class: 'cd-btn lg t-saved-btn', href: `/read.html?child=${child.id}&profile=latest` }, '저장된 보정값으로 측정');
+      if (child.consentDate && can) return startLink('cd-btn lg t-saved-btn', `/read.html?child=${child.id}&profile=latest`, '저장된 보정값으로 측정');
       return h('button', { type: 'button', class: 'cd-btn lg t-saved-btn', disabled: true }, '저장된 보정값으로 측정');
     };
     let start = makeStart(canHere);
@@ -838,7 +881,7 @@
       h('div', { class: 't-detail-head' },
         h('div', {}, h('h1', { class: 't-child-title' }, child.code, h('span', { class: 't-child-initials' }, child.initials)), h('p', { class: 'dh-ph-sub' }, sub)),
         phoneNote,
-        h('div', { class: 'dh-ph-actions t-detail-actions' }, del, saved, start)),
+        h('div', { class: 'dh-ph-actions t-detail-actions' }, aidChooser(), del, saved, start)),
       child.consentDate ? null : h('div', { class: 'cd-note t-banner' }, icon('warn', 15),
         h('div', {}, h('strong', {}, '보호자 서면 동의일이 없어 측정할 수 없어요. '),
           h('span', {}, '종이 동의서를 받은 날짜를 아래 "보호자 서면 동의"에 적으면 "측정 시작"을 누를 수 있어요. 지난 기록은 그대로 볼 수 있어요. '), note)),

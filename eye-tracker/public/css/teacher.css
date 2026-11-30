@@ -160,6 +160,22 @@
 .t-coach-link { color: var(--cd-acc-ink); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .t-coach-empty { margin: 0; font-size: 13.5px; color: var(--cd-ink-3); }
 
+/* 읽기 도움: the chooser beside the start links and the effect block in the coach panel (staff only) */
+.t-detail-actions { align-items: flex-end; }
+.t-aid-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.t-aid-field label { margin: 0; font-size: 12.5px; font-weight: 700; color: var(--cd-ink-3); }
+.t-aid-select { width: auto; min-width: 150px; max-width: 100%; }
+.t-aid-effect { display: flex; flex-direction: column; gap: 10px; padding-top: 14px; border-top: 1px solid var(--cd-line-soft); }
+.t-aid-title { margin: 0; font-size: 15px; line-height: 22px; font-weight: 800; color: var(--cd-ink); }
+.t-aid-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; border: 1px solid var(--cd-line); border-radius: 12px; overflow: hidden; }
+.t-aid-line { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 12px 14px; overflow-wrap: anywhere; }
+.t-aid-line + .t-aid-line { border-top: 1px solid var(--cd-line-soft); }
+.t-aid-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin: 0; }
+.t-aid-name { font-size: 15px; line-height: 1.5; font-weight: 700; color: var(--cd-ink); }
+.t-aid-status { font-size: 13.5px; line-height: 1.5; font-weight: 700; color: var(--cd-acc-ink); }
+.t-aid-parts { margin: 0; font-size: 13px; line-height: 1.55; color: var(--cd-ink-2); }
+.t-aid-counts { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--cd-ink-3); }
+
 .t-records .t-panel-head { padding-bottom: 14px; border-bottom: 1px solid var(--cd-line-soft); }
 .t-record { display: flex; flex-direction: column; gap: 16px; padding: 18px 0; border-bottom: 1px solid var(--cd-line-soft); }
 .t-record:last-of-type { border-bottom: 0; }
@@ -419,6 +435,9 @@
   .t-child-title { font-size: 20px; line-height: 26px; }
   .t-detail-head { flex-direction: column; align-items: stretch; gap: 12px; }
   .t-detail-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .t-detail-actions { align-items: stretch; }
+  .t-aid-field { grid-column: 1 / -1; order: -2; }
+  .t-aid-select { width: 100%; min-height: 44px; }
   .t-detail-actions .t-start-btn { order: -1; }
   .t-detail-actions .t-saved-btn { grid-column: 1 / -1; }
   .t-info-item { padding: 14px 16px; gap: 6px; }
@@ -434,6 +453,7 @@
   .t-consent-edit .cd-btn.is-text.danger { color: var(--cd-bad); border-color: var(--cd-bad-line); }
   .t-panel-head { flex-direction: column; align-items: flex-start; }
   .t-coach-row { padding: 12px; }
+  .t-aid-line { padding: 12px; }
   .t-coach-link { display: inline-flex; align-items: center; min-height: 44px; }
   .t-trend-sum { flex-wrap: wrap; }
   .t-record { gap: 12px; padding: 16px 0; }
