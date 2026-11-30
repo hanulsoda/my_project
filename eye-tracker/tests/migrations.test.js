@@ -223,3 +223,23 @@ test('old-schema database gains read_sessions.calibration_json (NULL for old row
   assert.ok(cols(fresh, 'read_sessions').includes('calibration_json'));
   fresh.close();
 });
+
+test('migration adds read_sessions.aid on an old-schema database and is idempotent', () => {
+  const fresh = openDb(':memory:');
+  assert.ok(cols(fresh, 'read_sessions').includes('aid'), 'a fresh database has the column');
+  fresh.close();
+  withOldDb((file) => {
+    const old = new Database(file);
+    assert.ok(!cols(old, 'read_sessions').includes('aid'), 'the old schema has no aid');
+    old.close();
+    const db = openDb(file);
+    assert.ok(cols(db, 'read_sessions').includes('aid'));
+    assert.equal(db.prepare('SELECT aid FROM read_sessions').get().aid, null, 'old rows get NULL');
+    db.prepare("UPDATE read_sessions SET aid = 'chunks'").run();
+    db.close();
+    const again = openDb(file); // a second open must not fail or reset the value
+    assert.equal(cols(again, 'read_sessions').filter((c) => c === 'aid').length, 1);
+    assert.equal(again.prepare('SELECT aid FROM read_sessions').get().aid, 'chunks');
+    again.close();
+  });
+});

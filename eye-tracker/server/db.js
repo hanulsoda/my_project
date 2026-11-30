@@ -50,7 +50,8 @@ CREATE TABLE IF NOT EXISTS read_sessions (
   samples_json TEXT NOT NULL,
   metrics_json TEXT NOT NULL,
   note         TEXT,
-  calibration_json TEXT
+  calibration_json TEXT,
+  aid          TEXT
 );
 CREATE INDEX IF NOT EXISTS read_sessions_child ON read_sessions(child_id);
 CREATE TABLE IF NOT EXISTS share_links (
@@ -109,6 +110,9 @@ function migrate(db) {
   addColumn('read_sessions', 'note', 'TEXT');
   // 보정 확인 result of the upload (numbers only, routes/sessions.js validateCalibration), or NULL.
   addColumn('read_sessions', 'calibration_json', 'TEXT');
+  // 읽기 도움 used for the reading: 'none' | 'chunks' | 'pace' | 'both' (routes/sessions.js validateAid), or NULL
+  // for rows that predate it (read as 'none').
+  addColumn('read_sessions', 'aid', 'TEXT');
   // invites predate the id handle (the token must never be exposed): number the old rows by rowid.
   addColumn('invites', 'id', 'INTEGER');
   db.exec('UPDATE invites SET id = rowid WHERE id IS NULL');

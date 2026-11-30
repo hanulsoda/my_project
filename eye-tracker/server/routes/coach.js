@@ -17,7 +17,7 @@ function createCoachRouter({ db }) {
   const q = {
     child: db.prepare('SELECT id FROM children WHERE id = ? AND (teacher_id = ? OR ? = 1)'),
     sessions: db.prepare(
-      `SELECT id, kind, passage_id, started_at, screen_w, screen_h, metrics_json FROM read_sessions
+      `SELECT id, kind, passage_id, started_at, screen_w, screen_h, metrics_json, aid FROM read_sessions
        WHERE child_id = ? ORDER BY started_at ASC, id ASC`,
     ),
   };
@@ -32,6 +32,7 @@ function createCoachRouter({ db }) {
         kind: r.kind,
         passageId: r.passage_id,
         startedAt: r.started_at,
+        aid: r.aid ?? null,
         screen: { w: r.screen_w, h: r.screen_h },
         metrics: applyQualityRule(metrics),
       };
@@ -52,7 +53,11 @@ function createCoachRouter({ db }) {
     } catch (err) {
       // Never an unhandled error and never a stack in the log: the panel just says more is needed.
       console.error(`[Coach] could not compute for child ${child.id}: ${err && err.message ? err.message : 'unknown error'}`);
-      result = { status: 'need_more', comparable: 0, excluded: 0, findings: [], progress: { status: 'hold', parts: { speed: 'hold', regressions: 'hold', skips: 'hold' } } };
+      result = {
+        status: 'need_more', comparable: 0, excluded: 0, findings: [],
+        progress: { status: 'hold', parts: { speed: 'hold', regressions: 'hold', skips: 'hold' } },
+        aidEffect: [], paceBase: { wpm: null, screen: null },
+      };
     }
     res.set('Cache-Control', 'no-store');
     res.json({

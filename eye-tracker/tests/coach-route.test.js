@@ -59,6 +59,44 @@ test('GET /api/children/:id/coach', async (t) => {
     assert.equal(body.findings[0].training.href, '/reading/chunking/slash_practice.php');
   });
 
+  await t.test('coach route passes aid to coachFor and returns aidEffect and paceBase', async () => {
+    const childAid = await mk(teacherA, { code: 'CD', initials: 'AD' });
+    const putAid = (k, aid) => Number(srv.db.prepare(
+      `INSERT INTO read_sessions (child_id, passage_id, kind, started_at, screen_w, screen_h, words_json, samples_json, metrics_json, aid)
+       VALUES (?, 'el-ref-sparrow', 'reference', ?, 1280, 720, '[]', '[]', ?, ?)`,
+    ).run(childAid.id, srv.clock.t - (30 - k) * DAY, JSON.stringify(reliable({ regressions: aid === 'chunks' ? 1 : 6 })), aid).lastInsertRowid);
+    for (let k = 0; k < 3; k += 1) putAid(k, null); // old rows: NULL aid is plain
+    for (let k = 3; k < 6; k += 1) putAid(k, 'chunks');
+    const body = await (await coach(teacherA, childAid.id)).json();
+    assert.equal(body.status, 'ok');
+    assert.equal(body.comparable, 3, 'aided sessions are not comparable ones');
+    assert.equal(body.aidEffect[0].aid, 'chunks');
+    assert.equal(body.aidEffect[0].withN, 3);
+    assert.equal(body.aidEffect[0].withoutN, 3);
+    assert.equal(body.aidEffect[0].parts.regressions, 'better');
+    assert.equal(body.paceBase.wpm, 100);
+    assert.deepEqual(body.paceBase.screen, { w: 1280, h: 720 });
+  });
+
+  await t.test('old rows with NULL aid are treated as none', async () => {
+    const body = await (await coach(teacherA, childA.id)).json();
+    assert.equal(body.status, 'ok');
+    assert.equal(body.comparable, 3);
+    assert.deepEqual(body.aidEffect, []);
+    assert.equal(body.paceBase.wpm, 100);
+    // an unknown stored value is plain too, never an error
+    const odd = await mk(teacherA, { code: 'CX', initials: 'XX' });
+    for (let k = 0; k < 3; k += 1) {
+      srv.db.prepare(
+        `INSERT INTO read_sessions (child_id, passage_id, kind, started_at, screen_w, screen_h, words_json, samples_json, metrics_json, aid)
+         VALUES (?, 'el-ref-sparrow', 'reference', ?, 1280, 720, '[]', '[]', ?, 'weird')`,
+      ).run(odd.id, srv.clock.t - (10 - k) * DAY, JSON.stringify(reliable()));
+    }
+    const oddBody = await (await coach(teacherA, odd.id)).json();
+    assert.equal(oddBody.comparable, 3);
+    assert.deepEqual(oddBody.aidEffect, []);
+  });
+
   await t.test('fewer than three reliable sessions: need_more, no findings', async () => {
     const body = await (await coach(teacherA, childNew.id)).json();
     assert.equal(body.status, 'need_more');
@@ -166,6 +204,8 @@ test('GET /api/children/:id/coach', async (t) => {
       assert.equal(body.status, 'need_more');
       assert.deepEqual(body.findings, []);
       assert.equal(body.progress.status, 'hold');
+      assert.deepEqual(body.aidEffect, []);
+      assert.deepEqual(body.paceBase, { wpm: null, screen: null });
       assert.ok(logged.some((l) => l.startsWith('[Coach]')));
       assert.ok(!logged.some((l) => l.includes('at ')), 'no stack in the log');
     } finally {

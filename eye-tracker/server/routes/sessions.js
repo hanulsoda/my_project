@@ -64,6 +64,16 @@ function validateCalibration(c, nowMs) {
 }
 const parseCalibration = (json) => (json ? JSON.parse(json) : null);
 
+// 읽기 도움 used for a reading. Only the exact lowercase strings below are accepted (a string
+// primitive: no object, array, other case or padding); anything else, and every student upload
+// (a student never chooses an aid), is stored as 'none'. A staff upload that sends no `aid` at all
+// is stored as NULL by the route (the old behaviour), and NULL is read back as 'none'.
+const AIDS = ['none', 'chunks', 'pace', 'both'];
+function validateAid(raw, isStudent) {
+  if (isStudent || typeof raw !== 'string') return 'none';
+  return AIDS.includes(raw) ? raw : 'none';
+}
+
 // Returns {error} for a malformed upload, else the normalised values (only known fields are kept).
 // A passage shown as pages sends `page` (0..MAX_PAGE, default 0) on words and samples: words in
 // page order, every line of a later page after the lines of earlier pages, samples only on pages
@@ -142,11 +152,11 @@ function createSessionsRouters({ db, now }) {
     studentChild: db.prepare('SELECT id, consent_date, teacher_id FROM children WHERE id = ?'),
     insert: db.prepare(
       `INSERT INTO read_sessions
-         (child_id, passage_id, kind, started_at, screen_w, screen_h, words_json, samples_json, metrics_json, calibration_json)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (child_id, passage_id, kind, started_at, screen_w, screen_h, words_json, samples_json, metrics_json, calibration_json, aid)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ),
     listByChild: db.prepare(
-      'SELECT id, passage_id, kind, started_at, metrics_json, note, calibration_json FROM read_sessions WHERE child_id = ? ORDER BY started_at, id',
+      'SELECT id, passage_id, kind, started_at, metrics_json, note, calibration_json, aid FROM read_sessions WHERE child_id = ? ORDER BY started_at, id',
     ),
     get: db.prepare(
       `SELECT s.*, c.teacher_id FROM read_sessions s JOIN children c ON c.id = s.child_id
@@ -190,10 +200,12 @@ function createSessionsRouters({ db, now }) {
 
     const metrics = computeLineMetrics(v.samples, v.words, v.screen);
     const calibration = validateCalibration(req.body.calibration, now());
+    // Staff: absent -> NULL (as before), present -> validated. Student: always 'none'.
+    const aid = req.user && req.body.aid === undefined ? null : validateAid(req.body.aid, !req.user);
     const { lastInsertRowid } = q.insert.run(
       req.child.id, v.passage.id, v.passage.kind, now(), v.screen.w, v.screen.h,
       JSON.stringify(v.words), JSON.stringify(v.samples), JSON.stringify(metrics),
-      calibration === null ? null : JSON.stringify(calibration),
+      calibration === null ? null : JSON.stringify(calibration), aid,
     );
     // A student sees no scores anywhere: their upload answers with the new id only.
     if (!req.user) return res.status(201).json({ id: Number(lastInsertRowid) });
@@ -214,6 +226,7 @@ function createSessionsRouters({ db, now }) {
       metrics: applyQualityRule(JSON.parse(r.metrics_json)),
       note: r.note ?? null,
       calibration: parseCalibration(r.calibration_json),
+      aid: r.aid ?? 'none',
     })));
   });
 
@@ -236,6 +249,7 @@ function createSessionsRouters({ db, now }) {
       metrics: applyQualityRule(JSON.parse(r.metrics_json)),
       note: r.note ?? null,
       calibration: parseCalibration(r.calibration_json),
+      aid: r.aid ?? 'none',
     });
   });
 
@@ -274,4 +288,4 @@ function createSessionsRouters({ db, now }) {
   return { childSessions, sessions };
 }
 
-module.exports = { createSessionsRouters, validateCalibration };
+module.exports = { createSessionsRouters, validateCalibration, validateAid };

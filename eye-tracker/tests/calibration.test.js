@@ -286,3 +286,89 @@ test('calibration on sessions, CSV, report and the calibration profile', async (
     assert.doesNotMatch(text, /posture|faceW/i);
   });
 });
+
+// The reading aid (읽기 도움) sent with an upload: validated, stored, returned to staff only.
+test('reading aid on uploads: validated, stored, staff-only', async (t) => {
+  const srv = await startTestServer();
+  t.after(srv.close);
+  srv.clock.t = Date.UTC(2026, 10, 30, 3, 0, 0);
+  const director = await srv.ssoAs('director', 'admin');
+  const teacher = await srv.loginAs('teacher');
+  const mk = async (cookie, body) => (await call(srv, 'POST', '/api/children', cookie, { gradeBand: 'elementary', consentDate: '2026-03-01', ...body })).json();
+  const child = await mk(teacher, { code: 'AD', initials: 'AD' });
+  const linked = await mk(director, { code: 'S1', initials: 'ST', externalStudentId: '0123' });
+  const post = async (cookie, childId, body) => {
+    const res = await call(srv, 'POST', `/api/children/${childId}/sessions`, cookie, body);
+    assert.equal(res.status, 201);
+    const out = await res.json();
+    return { id: out.id, body: out };
+  };
+  const stored = (id) => srv.db.prepare('SELECT aid FROM read_sessions WHERE id = ?').get(id).aid;
+
+  await t.test('teacher upload stores a valid aid and the session list/detail return it', async () => {
+    const ids = {};
+    for (const aid of ['none', 'chunks', 'pace', 'both']) {
+      srv.clock.t += 1000;
+      ids[aid] = (await post(teacher, child.id, upload({ aid }))).id;
+      assert.equal(stored(ids[aid]), aid);
+    }
+    const list = await (await call(srv, 'GET', `/api/children/${child.id}/sessions`, teacher)).json();
+    for (const aid of Object.keys(ids)) assert.equal(list.find((s) => s.id === ids[aid]).aid, aid);
+    const one = await (await call(srv, 'GET', `/api/sessions/${ids.both}`, teacher)).json();
+    assert.equal(one.aid, 'both');
+    assert.equal((await (await call(srv, 'GET', `/api/sessions/${ids.pace}`, director)).json()).aid, 'pace');
+  });
+
+  await t.test('invalid aid values (x, 1, array, object, CHUNKS, empty, null) are stored as none', async () => {
+    for (const bad of ['x', 1, ['chunks'], { aid: 'chunks' }, 'CHUNKS', ' chunks', '', null, true]) {
+      srv.clock.t += 1000;
+      const { id } = await post(teacher, child.id, upload({ aid: bad }));
+      assert.equal(stored(id), 'none', JSON.stringify(bad));
+      assert.equal((await (await call(srv, 'GET', `/api/sessions/${id}`, teacher)).json()).aid, 'none');
+    }
+  });
+
+  await t.test('old rows with NULL aid (and uploads that send none) are treated as none', async () => {
+    srv.clock.t += 1000;
+    const { id } = await post(teacher, child.id, upload());
+    assert.equal(stored(id), null, 'an upload without aid keeps the old behaviour: NULL');
+    const one = await (await call(srv, 'GET', `/api/sessions/${id}`, teacher)).json();
+    assert.equal(one.aid, 'none');
+    const list = await (await call(srv, 'GET', `/api/children/${child.id}/sessions`, teacher)).json();
+    assert.equal(list.find((s) => s.id === id).aid, 'none');
+  });
+
+  await t.test('student upload ignores aid and stores none', async () => {
+    const student = await srv.ssoAs('student', '0123');
+    for (const aid of ['chunks', 'both', undefined]) {
+      srv.clock.t += 1000;
+      const { id } = await post(student, linked.id, upload(aid === undefined ? {} : { aid }));
+      assert.equal(stored(id), 'none', String(aid));
+    }
+  });
+
+  await t.test('aid never appears in the student response, the parent report or the CSV', async () => {
+    const student = await srv.ssoAs('student', '0123');
+    srv.clock.t += 1000;
+    const { body } = await post(student, linked.id, upload({ aid: 'chunks' }));
+    assert.deepEqual(Object.keys(body), ['id']);
+    assert.doesNotMatch(JSON.stringify(body), /aid/);
+    // The student-reachable GETs (calibration profile, passage suggestions) carry no aid either.
+    for (const path of [`/api/children/${linked.id}/calibration-profile`, `/api/children/${linked.id}/passage-suggestions`]) {
+      const text = await (await call(srv, 'GET', path, student)).text();
+      assert.doesNotMatch(text, /"aid"/, path);
+    }
+    // A staff session with a real aid: the public report and the CSV are built field by field.
+    srv.clock.t += 1000;
+    const { id: aided } = await post(teacher, child.id, upload({ aid: 'chunks' }));
+    const share = await (await call(srv, 'POST', `/api/sessions/${aided}/share`, teacher, {})).json();
+    const reportRes = await call(srv, 'GET', `/api/report/${share.token}`, null);
+    assert.equal(reportRes.status, 200);
+    assert.doesNotMatch(await reportRes.text(), /\baid\b|chunks/);
+    const csvRes = await call(srv, 'GET', '/api/children/export.csv', teacher);
+    assert.equal(csvRes.status, 200);
+    assert.doesNotMatch(Buffer.from(await csvRes.arrayBuffer()).toString('utf8'), /\baid\b|chunks/);
+    const trend = await (await call(srv, 'GET', `/api/children/${child.id}/trend`, teacher)).text();
+    assert.doesNotMatch(trend, /"aid"/);
+  });
+});
