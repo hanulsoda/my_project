@@ -24,6 +24,21 @@ const CALIB_MAX_PX = 2000;
 const CALIB_MAX_ATTEMPTS = 9;
 const CALIB_MAX_SCREEN = 20000;
 const SIZE_MODES = ['fill', 'base'];
+// posture = { faceW, cx, cy }: the face-box width and the RAW (unmirrored) face-box centre, each a
+// fraction of the camera frame, 0 < v <= 1, 3 decimals. Extra keys are dropped; anything else (a
+// string, an array, a partial object, a value out of range) makes only the posture null.
+const POSTURE_KEYS = ['faceW', 'cx', 'cy'];
+function validatePosture(p) {
+  if (!isObj(p)) return null;
+  const out = {};
+  for (const k of POSTURE_KEYS) {
+    const v = p[k];
+    if (!isNum(v) || v <= 0 || v > 1) return null;
+    out[k] = Math.round(v * 1000) / 1000;
+    if (out[k] <= 0) return null;
+  }
+  return out;
+}
 function validateCalibration(c, nowMs) {
   if (!isObj(c)) return null;
   const px = (v) => isNum(v) && v >= 0 && v <= CALIB_MAX_PX;
@@ -44,6 +59,7 @@ function validateCalibration(c, nowMs) {
     screen: { w: Math.round(c.screen.w), h: Math.round(c.screen.h) },
     sizeMode: c.sizeMode ?? null,
     checkedAt: at,
+    posture: validatePosture(c.posture),
   };
 }
 const parseCalibration = (json) => (json ? JSON.parse(json) : null);

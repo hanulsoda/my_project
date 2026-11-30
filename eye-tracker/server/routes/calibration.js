@@ -4,7 +4,7 @@
 // the child (or that one session's check, when it passed). Failed checks are never offered.
 // Ownership as every child route: a teacher their own children, the director all, 404 otherwise.
 // A student session (guard in app.js) gets only its own child's latest, with only what read.js
-// needs for it (errPx, screen, size mode, date): no session id, passage or other fields.
+// needs for it (errPx, screen, size mode, posture numbers, date): no session id, passage or other fields.
 const express = require('express');
 const { getPassage } = require('../passages');
 const { NOT_FOUND, scopeOf } = require('./children');
@@ -51,6 +51,7 @@ function createCalibrationRouter({ db, now }) {
       screen: c.screen,
       sizeMode: c.sizeMode ?? null,
       checkedAt: c.checkedAt,
+      posture: c.posture ?? null, // numbers only; rows stored before posture existed have none
       stale: now() - c.checkedAt > STALE_MS,
     };
     if (!req.user) return res.json(base);
