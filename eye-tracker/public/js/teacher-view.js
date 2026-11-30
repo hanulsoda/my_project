@@ -263,11 +263,48 @@
     return withTime ? `${day} ${parts.hour}:${parts.minute}` : day;
   }
 
+  // ---- reading coach ----------------------------------------------------------------------
+  // The "읽기 코치" panel on the child detail page (teachers and the director only). `coach` is the
+  // answer of GET /api/children/:id/coach. Never a medical claim: the numbers are estimates and the
+  // teacher decides. A training path is a link only when it is a path on the academy site (one
+  // leading "/", no second "/" or "\\" and no blank or control characters, which browsers read as
+  // another host); anything else is shown as plain text.
+  const COACH_NOTE = '숫자는 추정이에요. 선생님이 아이를 보며 함께 판단해 주세요.';
+  const PROGRESS_LABEL = {
+    better: '나아지고 있어요',
+    same: '비슷해요',
+    worse: '조금 어려워졌어요',
+    hold: '판단하기엔 기록이 부족해요',
+  };
+  const ACADEMY_PATH = /^\/(?:[^\s\\/][^\s\\]*)?$/;
+  const str = (v) => (typeof v === 'string' ? v : '');
+
+  function coachTraining(t) {
+    if (!t || typeof t !== 'object' || !str(t.name)) return null;
+    return { name: t.name, href: typeof t.href === 'string' && ACADEMY_PATH.test(t.href) ? t.href : null };
+  }
+
+  function coachView(coach) {
+    const c = coach && typeof coach === 'object' ? coach : {};
+    const notes = [COACH_NOTE];
+    if (c.status !== 'ok') notes.push('측정이 더 필요해요.');
+    if (Number.isInteger(c.excluded) && c.excluded > 0) notes.push(`다른 기기 기록 ${c.excluded}건은 비교에 쓰지 않았어요.`);
+    const status = c.progress && typeof c.progress === 'object' ? c.progress.status : null;
+    return {
+      title: '읽기 코치',
+      note: notes.join(' '),
+      rows: (Array.isArray(c.findings) ? c.findings : [])
+        .filter((f) => f && typeof f === 'object' && str(f.text))
+        .map((f) => ({ text: f.text, evidence: str(f.evidence), training: coachTraining(f.training) })),
+      progressLabel: Object.hasOwn(PROGRESS_LABEL, status) ? PROGRESS_LABEL[status] : PROGRESS_LABEL.hold,
+    };
+  }
+
   const exported = {
     sessionState, sessionStats, latestSummary, childStats, groupChips, filterChildren, paginate, pageCaption,
     trendStats, shareStatus, maskToken, accountLabel, ROLE_LABEL, actionLabel, ACTION_LABEL, filterAudit, fmtKst, NO_GROUP,
     weekStartKst, daysAgo, agoLabel, isStale, lastMeasuredAt, fmtWeekStart, summaryTiles, trendPlot, STALE_DAYS,
-    auditFilterSummary, trendSize, PHONE_MAX_W,
+    auditFilterSummary, trendSize, PHONE_MAX_W, coachView,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = exported;
   if (root) root.ReadingApp = Object.assign(root.ReadingApp || {}, exported);

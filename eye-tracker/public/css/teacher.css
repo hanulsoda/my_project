@@ -145,6 +145,20 @@
 .t-trend-foot { display: flex; align-items: flex-start; gap: 8px; margin-top: 14px; font-size: 13px; color: var(--cd-ink-3); }
 .t-trend-foot .dh-ico { flex: none; margin-top: 3px; }
 
+/* 읽기 코치 (teachers and the director only) */
+.t-coach { display: flex; flex-direction: column; gap: 14px; }
+.t-coach-note { display: flex; align-items: flex-start; gap: 8px; margin: 0; font-size: 13px; line-height: 1.55; color: var(--cd-ink-3); overflow-wrap: anywhere; }
+.t-coach-note .dh-ico { flex: none; margin-top: 3px; }
+.t-coach-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; border: 1px solid var(--cd-line); border-radius: 12px; overflow: hidden; }
+.t-coach-row { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 14px; overflow-wrap: anywhere; }
+.t-coach-row + .t-coach-row { border-top: 1px solid var(--cd-line-soft); }
+.t-coach-text { margin: 0; font-size: 15px; line-height: 1.5; font-weight: 700; color: var(--cd-ink); }
+.t-coach-evidence { margin: 0; font-size: 12.5px; line-height: 1.5; color: var(--cd-ink-3); }
+.t-coach-train { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 2px 0 0; font-size: 13.5px; color: var(--cd-ink-2); }
+.t-coach-train-label { font-size: 12.5px; font-weight: 700; color: var(--cd-ink-3); }
+.t-coach-link { color: var(--cd-acc-ink); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.t-coach-empty { margin: 0; font-size: 13.5px; color: var(--cd-ink-3); }
+
 .t-records .t-panel-head { padding-bottom: 14px; border-bottom: 1px solid var(--cd-line-soft); }
 .t-record { display: flex; flex-direction: column; gap: 16px; padding: 18px 0; border-bottom: 1px solid var(--cd-line-soft); }
 .t-record:last-of-type { border-bottom: 0; }
@@ -418,6 +432,8 @@
   .t-consent-edit > .cd-btn:only-of-type { grid-column: 1 / -1; }
   .t-consent-edit .cd-btn.is-text.danger { color: var(--cd-bad); border-color: var(--cd-bad-line); }
   .t-panel-head { flex-direction: column; align-items: flex-start; }
+  .t-coach-row { padding: 12px; }
+  .t-coach-link { display: inline-flex; align-items: center; min-height: 44px; }
   .t-trend-sum { flex-wrap: wrap; }
   .t-record { gap: 12px; padding: 16px 0; }
   .t-record-head { display: contents; }

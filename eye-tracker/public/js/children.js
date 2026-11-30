@@ -10,7 +10,7 @@
     sessionState, sessionStats, latestSummary, groupChips, filterChildren, paginate, pageCaption,
     shareStatus, maskToken, accountLabel, ROLE_LABEL, actionLabel, ACTION_LABEL, filterAudit, fmtKst,
     summaryTiles, lastMeasuredAt, fmtWeekStart, agoLabel, isStale, trendPlot, auditFilterSummary, trendSize, PHONE_MAX_W, screenSize,
-    calibrationSummary, CALIB,
+    calibrationSummary, CALIB, coachView,
   } = window.ReadingApp;
   const { createSessionsStore, trackLastMeasured } = window.ReadingApp.sessionsStore;
   const $ = (id) => document.getElementById(id);
@@ -691,6 +691,46 @@
     return panel;
   }
 
+  // ---- reading coach (teachers and the director only: this page is staff-only) -------------------
+  // "읽기 코치": what to look at, the numbers behind it, and the training each points to. The panel
+  // is built hidden and fills in when GET /api/children/:id/coach answers; if that request fails
+  // (or the answer is unusable) the panel simply stays hidden and the rest of the page is unaffected.
+  // Training paths are paths on the academy site (dahim.kr), not on this tool's host.
+  const COACH_PROGRESS_TAG = { better: 'ok', worse: 'warn', same: 'info' };
+  function coachRow(row) {
+    const li = h('li', { class: 't-coach-row' },
+      h('p', { class: 't-coach-text' }, row.text),
+      row.evidence ? h('p', { class: 't-coach-evidence' }, row.evidence) : null);
+    if (row.training) {
+      const t = row.training;
+      let what;
+      if (t.href) {
+        what = h('a', { class: 't-coach-link', target: '_blank', rel: 'noopener', 'aria-label': `${t.name} (새 탭에서 열려요)` }, t.name);
+        what.href = siteHeader.SITE + t.href;
+      } else what = h('span', { class: 't-coach-train-name' }, t.name);
+      li.append(h('p', { class: 't-coach-train' }, h('span', { class: 't-coach-train-label' }, '이렇게 해 보세요'), what));
+    }
+    return li;
+  }
+
+  function coachPanel(coachPromise) {
+    const panel = h('section', { class: 'cd-panel t-coach', id: 'coach-panel', 'aria-labelledby': 'coach-title', hidden: true });
+    coachPromise.then((coach) => {
+      if (!coach || typeof coach !== 'object') return;
+      const v = coachView(coach);
+      const head = h('div', { class: 't-panel-head' }, h('h2', { id: 'coach-title' }, v.title),
+        tag(COACH_PROGRESS_TAG[coach.progress && coach.progress.status] || null, v.progressLabel));
+      const body = v.rows.length
+        ? h('ul', { class: 't-coach-list' }, v.rows.map(coachRow))
+        : h('p', { class: 't-coach-empty' }, coach.status === 'ok'
+          ? '지금은 따로 짚을 점이 보이지 않아요.'
+          : '비슷한 화면에서 잰 신뢰 기록이 더 쌓이면 코치가 살펴봐요.');
+      panel.replaceChildren(head, h('p', { class: 't-coach-note' }, icon('info', 14), h('span', {}, v.note)), body);
+      panel.hidden = false;
+    }).catch(() => { panel.hidden = true; });
+    return { panel };
+  }
+
   async function renderDetail(child, tab) {
     const box = $('view-detail');
     const ticket = ++detailToken;
@@ -698,6 +738,8 @@
     detailOpts = {};
     let sessions; let trend; let passages = [];
     box.replaceChildren(h('p', { class: 'dh-ph-sub' }, '불러오는 중…'));
+    // Asked at the same time as the rest, never waited for: a failure only hides the coach panel.
+    const coachPromise = api.get(`/api/children/${child.id}/coach`).catch(() => null);
     try {
       [sessions, trend, passages] = await Promise.all([
         api.get(`/api/children/${child.id}/sessions`),
@@ -741,6 +783,7 @@
     const share = sharePanel(sessions, ctx);
     const rows = sessions.slice().reverse().map((s) => sessionRow(s, refreshTrend));
     const records = recordsPanel(rows, sessions, child);
+    const coach = coachPanel(coachPromise);
     const band = GRADE_LABEL[child.gradeBand] || child.gradeBand;
 
     const note = h('span', { id: 'consent-note', class: 't-help' }, '보호자 서면 동의일을 먼저 적어야 측정할 수 있어요.');
@@ -793,7 +836,7 @@
           h('span', {}, '종이 동의서를 받은 날짜를 아래 "보호자 서면 동의"에 적으면 "측정 시작"을 누를 수 있어요. 지난 기록은 그대로 볼 수 있어요. '), note)),
       info,
       h('div', { class: 't-detail-grid' },
-        h('div', { class: 't-detail-main' }, trendView.panel, records),
+        h('div', { class: 't-detail-main' }, trendView.panel, coach.panel, records),
         h('aside', { class: 't-detail-side', 'aria-label': '보호자 공유' }, share.panel,
           h('div', { class: 'cd-msg' }, icon('info', 15),
             h('span', {}, '보호자 보고서에도 ‘선별 지표이며 진단이 아닙니다’가 함께 나가요. 수치만 보고 결론 내리지 않도록 상담 때 같이 설명해 주세요.'))))].filter(Boolean));
