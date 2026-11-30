@@ -89,3 +89,9 @@ ssh -p 65002 <Hostinger 사용자>@<Hostinger IP> $cmd   # 81 바이트
 6. 학생이 본인 아이에게 측정 기록을 원하는 만큼 올릴 수 있는 약점, 다른 사람의 브라우저를 자기 계정으로 로그인시킬 수 있는 약한 형태의 약점이 남아 있습니다(영향 작음).
 7. 요약 칸의 기준(이번 주는 월요일부터, 30일 넘게 측정 안 함)은 가정한 값입니다.
 8. GitHub 저장소 `my_project`는 공개 저장소입니다. 이 문서에는 서버 주소와 식별자를 넣지 않았습니다.
+
+## 12. 읽기 코치의 훈련 연결
+- 코치가 짚은 신호마다 "이렇게 해 보세요"로 보이는 훈련의 이름과 주소는 `server/coach-trainings.js`의 `TRAININGS` 표 한곳에 있습니다. 열쇠는 `chunk-reading`(앞 줄로 되돌아감, 끊어 읽기), `line-tracking`(줄 건너뜀, 손가락·자로 따라 읽기), `three-depth-reading`(평소보다 느림, 세 가지 깊이로 읽기), `line-review`(오래 멈춘 줄, 선생님과 같이 보기), `short-passages`(중간에 멈춤, 짧은 지문부터)입니다. 열쇠 이름은 `server/coach.js`와 맞아야 하니 바꾸지 마세요 (표에 없는 열쇠는 오류 없이 훈련 줄만 빠집니다).
+- 이름을 바꾸려면 그 항목의 `name`을, 주소를 바꾸려면 `href`를 고칩니다. `href`는 **학원 사이트(`dahim.kr`) 안의 경로**로 `/`로 시작해야 하고 (선생님 화면이 `https://dahim.kr`를 앞에 붙여 새 탭으로 엽니다), 학원 사이트 밖의 주소나 `javascript:`는 쓸 수 없습니다. 도구 없이 선생님이 하는 훈련은 `href: null`로 두면 이름만 글자로 나옵니다. 예) 끊어 읽기는 `/reading/chunking/slash_practice.php`, 세 가지 깊이로 읽기는 `/students/reading3/`입니다.
+- 코드 변경이라 4절의 배포로 반영합니다 (작업자에게 부탁하세요). 이름만 바꿀 때는 시험이 그대로 통과하고, `line-tracking`을 `href: null`에서 바꾸거나 `three-depth-reading`의 주소를 바꾸면 `tests/coach-route.test.js`의 해당 줄도 같이 고쳐야 합니다.
+- 코치의 기준값은 `server/coach.js`의 `COACH`에 있는 추정치입니다 (`docs/accuracy-protocol.md` 10절). 코치 내용은 선생님·원장 전용이고 학생 화면, 보호자 보고서, CSV에는 나가지 않습니다.
