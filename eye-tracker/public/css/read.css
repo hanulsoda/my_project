@@ -239,6 +239,16 @@ label.select-field select {
   content: "/"; position: absolute; right: -0.4em;
   color: var(--reading-dim); opacity: 0.8; pointer-events: none; user-select: none;
 }
+/* 속도 띠: ONE fixed element that pace-band.js appends to <body> and moves by top/left/width/height.
+   It sits above #passage-wrap's opaque background, so it is a translucent tint blended with
+   multiply: the glyphs stay dark and fully readable, and nothing here touches #passage or span.w. */
+.pace-band {
+  position: fixed; z-index: 1; pointer-events: none; border-radius: var(--radius-sm);
+  background: var(--reading-highlight); opacity: 0.45; mix-blend-mode: multiply;
+  transition: top 250ms ease, height 250ms ease, left 250ms ease, width 250ms ease;
+}
+.pace-band.pace-band-reduced { transition: none; }
+@media (prefers-reduced-motion: reduce) { .pace-band { transition: none; } }
 /* Bottom bar: stays inside the 64px kept free under the text (bottom 12px + 48px button). */
 #done-bar { left: var(--space-24); right: var(--space-24); display: flex; align-items: center; justify-content: flex-end; gap: var(--space-24); }
 #done-bar button { font-size: 24px; line-height: 1.4; padding: 0 var(--space-40); min-width: 120px; flex: none; white-space: nowrap; }
