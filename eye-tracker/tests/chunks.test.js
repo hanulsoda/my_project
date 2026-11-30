@@ -206,6 +206,17 @@ test('read.css adds no layout properties to .chunk-end', () => {
   assert.match(host[2], /position:\s*relative/);
 });
 
+test('the / mark is centred in the fill gap and pulled left in 지문 기본 크기 (browser check: -0.4em touched the next word there)', () => {
+  const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'read.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const rightOf = (selRe) => {
+    const m = [...css.matchAll(/([^{}]*\.chunk-end::after[^{}]*)\{([^{}]*)\}/g)].find(([, sel]) => selRe.test(sel));
+    assert.ok(m, `rule for ${selRe}`);
+    return m[2].match(/(^|[;\s])right:\s*(-?[\d.]+)em/)[2];
+  };
+  assert.equal(rightOf(/^\s*#passage \.w\.chunk-end::after/), '-0.55'); // fill: gap ~0.78em, slash ~0.36em wide
+  assert.equal(rightOf(/#passage-wrap:not\(\.fill\)/), '-0.3'); // base size: gap ~0.28em
+});
+
 test('read.html loads chunks.js right after layout.js', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'read.html'), 'utf8');
   const a = html.indexOf('/js/layout.js');

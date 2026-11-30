@@ -235,10 +235,14 @@ label.select-field select {
    the word and takes no space, so no word box moves with the marks on or off. Never add margin,
    padding, width, display, float or border here (tests/chunks.test.js reads this source). */
 #passage .w.chunk-end { position: relative; }
+/* right: the "/" is ~0.36em wide. In the 꽉 채우기 layout the gap to the next word is ~0.78em, so -0.55em centres
+   it (-0.4em left it 1px from the word and 10px from the next one). In 지문 기본 크기 the gap is only ~0.28em,
+   so it sits as far left as it can (-0.3em); at -0.4em it touched the next word. Measured in a browser. */
 #passage .w.chunk-end::after {
-  content: "/"; position: absolute; right: -0.4em;
+  content: "/"; position: absolute; right: -0.55em;
   color: var(--reading-dim); opacity: 0.8; pointer-events: none; user-select: none;
 }
+#passage-wrap:not(.fill) .w.chunk-end::after { right: -0.3em; }
 /* 속도 띠: ONE fixed element that pace-band.js appends to <body> and moves by top/left/width/height.
    It sits above #passage-wrap's opaque background, so it is a translucent tint blended with
    multiply: the glyphs stay dark and fully readable, and nothing here touches #passage or span.w. */
