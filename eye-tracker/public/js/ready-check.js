@@ -129,27 +129,33 @@
     };
   }
 
-  // 보정 확인: 5 dots, DOT_MS each. The tracker is NOT trained meanwhile: no recordScreenPosition,
+  // 보정 확인: 5 targets, DOT_MS each. Each target is a short word the child reads aloud (nothing is
+  // recorded; there is no microphone use). The gaze target of a word is the CENTRE of its text box,
+  // placed exactly where the dot used to be. The tracker is NOT trained meanwhile: no recordScreenPosition,
   // and WebGazer's own click/mousemove training listeners (added by begin()) are removed for the
   // check and put back afterwards. Resolves { dots: [{x, y}], perDot: dotError() results }.
   // runDotCheckWith(lib, ...): the same with the rules taken from lib.ReadingApp (Node tests).
   function runDotCheck(webgazer, opts) {
     return runDotCheckWith(root, webgazer, opts);
   }
-  function runDotCheckWith(lib, webgazer, { doc = document, win = window, now = () => performance.now() } = {}) {
-    const { CALIB, dotError } = lib.ReadingApp;
+  function runDotCheckWith(lib, webgazer, { doc = document, win = window, now = () => performance.now(), rand = Math.random } = {}) {
+    const { CALIB, dotError, pickCheckWords } = lib.ReadingApp;
+    const words = pickCheckWords(CALIB.DOTS.length, rand);
     const reduced = Boolean(win.matchMedia && win.matchMedia('(prefers-reduced-motion: reduce)').matches);
     return new Promise((resolve) => {
       const overlay = doc.createElement('div');
       overlay.className = 'calib-overlay check-overlay';
+      // dot: a zero-size anchor moved to the target coordinate; the word box inside is centred on it.
       const dot = doc.createElement('div');
-      dot.className = reduced ? 'check-dot still' : 'check-dot';
-      dot.setAttribute('aria-hidden', 'true');
+      dot.className = reduced ? 'check-word still' : 'check-word';
+      const wordEl = doc.createElement('span');
+      wordEl.className = 'check-word-text';
+      dot.append(wordEl);
       const foot = doc.createElement('div');
       foot.className = 'check-foot';
       const note = doc.createElement('p');
       note.className = 'check-note';
-      note.textContent = '점을 가만히 봐요';
+      note.textContent = '단어를 소리 내어 읽어요';
       const prog = doc.createElement('p');
       prog.className = 'check-progress';
       const count = doc.createElement('span');
@@ -185,6 +191,7 @@
         samples = [];
         t0 = now();
         dot.style.transform = `translate(${dots[k].x}px, ${dots[k].y}px)`;
+        wordEl.textContent = words[k] || '';
         dot.dataset.n = String(k + 1);
         // restart the shrinking ring
         dot.classList.remove('run');

@@ -258,6 +258,64 @@ test('calibrationSummary: the teacher record line', () => {
   assert.equal(C.calibrationSummary(null), null);
 });
 
+// ---- 보정 확인 words ----------------------------------------------------------------------------
+// A small deterministic generator (mulberry32) for the seeded pick.
+function seeded(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+test('pickCheckWords returns n distinct words from CHECK_WORDS', () => {
+  for (const seed of [1, 2, 3, 99, 12345]) {
+    const w = C.pickCheckWords(5, seeded(seed));
+    assert.equal(w.length, 5);
+    assert.equal(new Set(w).size, 5, 'distinct');
+    assert.ok(w.every((x) => CALIB.CHECK_WORDS.includes(x)));
+  }
+  assert.equal(C.pickCheckWords(5).length, 5, 'default Math.random works');
+  assert.deepEqual(C.pickCheckWords(0), []);
+});
+
+test('pickCheckWords is deterministic for a seeded rand', () => {
+  assert.deepEqual(C.pickCheckWords(5, seeded(7)), C.pickCheckWords(5, seeded(7)));
+  const picks = new Set([1, 2, 3, 4, 5, 6].map((s) => C.pickCheckWords(5, seeded(s)).join()));
+  assert.ok(picks.size > 1, 'different seeds give different picks');
+  const before = [...CALIB.CHECK_WORDS];
+  C.pickCheckWords(5, seeded(7));
+  assert.deepEqual([...CALIB.CHECK_WORDS], before, 'the pool is not changed');
+});
+
+test('pickCheckWords caps at the pool size', () => {
+  const all = C.pickCheckWords(CALIB.CHECK_WORDS.length + 50, seeded(3));
+  assert.equal(all.length, CALIB.CHECK_WORDS.length);
+  assert.equal(new Set(all).size, CALIB.CHECK_WORDS.length);
+});
+
+test('CHECK_WORDS has no duplicates and only 2-3 Hangul syllables', () => {
+  assert.ok(Object.isFrozen(CALIB.CHECK_WORDS));
+  assert.ok(CALIB.CHECK_WORDS.length >= 20);
+  assert.equal(new Set(CALIB.CHECK_WORDS).size, CALIB.CHECK_WORDS.length);
+  for (const w of CALIB.CHECK_WORDS) assert.match(w, /^[\uAC00-\uD7A3]{2,3}$/, w);
+  assert.ok(CALIB.CHECK_WORDS.length >= CALIB.DOTS.length, 'enough words for every target');
+});
+
+test('checkResult and dotError are unchanged by the word targets', () => {
+  const one = C.dotError([{ t: 500, x: 110, y: 120 }, { t: 600, x: 110, y: 120 }, { t: 700, x: 110, y: 120 }, { t: 800, x: 110, y: 120 }, { t: 900, x: 110, y: 120 }, { t: 100, x: 999, y: 999 }], { x: 100, y: 100 });
+  assert.deepEqual(one, { valid: true, n: 5, mx: 110, my: 120, dx: 10, dy: 20, dist: Math.hypot(10, 20) });
+  const ok = { valid: true, dist: 30, dx: 10, dy: 20 };
+  assert.equal(C.checkResult([ok, ok, ok, ok, { valid: false }], 80).passed, true);
+  assert.equal(C.checkResult([ok, ok, ok, { valid: false }, { valid: false }], 80).passed, false);
+  assert.equal(CALIB.DOT_MS, 1200);
+  assert.equal(CALIB.DISCARD_MS, 400);
+  assert.equal(CALIB.MIN_SAMPLES, 5);
+});
+
 // ---- ready-check.js runDotCheck with a minimal fake DOM ---------------------------------------
 function fakeDoc() {
   const el = () => {
@@ -273,7 +331,7 @@ function fakeDoc() {
   return { createElement: el, body };
 }
 
-test('runDotCheck: 5 dots, no tracker training during the check, mouse training restored after', async (t) => {
+test('runDotCheck: 5 word targets, no tracker training during the check, mouse training restored after', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const RC = require('../public/js/ready-check.js');
   // ready-check reads the rules from window.ReadingApp in the browser; give it the Node exports.
@@ -289,10 +347,18 @@ test('runDotCheck: 5 dots, no tracker training during the check, mouse training 
   let clock = 0;
   const doc = fakeDoc();
   const win = { innerWidth: 1000, innerHeight: 800, matchMedia: () => ({ matches: true }) };
-  const done = RC.runDotCheckWith(root, wg, { doc, win, now: () => clock });
+  const done = RC.runDotCheckWith(root, wg, { doc, win, now: () => clock, rand: seeded(11) });
   assert.deepEqual(calls, ['remove'], 'click/mousemove training is off before the first dot');
+  const expectWords = C.pickCheckWords(5, seeded(11));
+  const target = doc.body.children[0].children[0];
+  const wordEl = target.children[0];
+  const note = doc.body.children[0].children[1].children[0];
+  assert.equal(note.textContent, '단어를 소리 내어 읽어요');
+  const shown = [];
   for (let k = 0; k < 5; k++) {
     const dot = CALIB.DOTS[k];
+    shown.push(wordEl.textContent);
+    assert.equal(target.style.transform, `translate(${Math.round(dot[0] * 1000)}px, ${Math.round(dot[1] * 800)}px)`, 'same coordinate the dot used');
     for (let ms = 0; ms < CALIB.DOT_MS; ms += 40) {
       clock = k * CALIB.DOT_MS + ms;
       listener({ x: dot[0] * 1000 + 10, y: dot[1] * 800 + 20 });
@@ -306,6 +372,9 @@ test('runDotCheck: 5 dots, no tracker training during the check, mouse training 
   assert.deepEqual(calls, ['remove', 'add'], 'never recordScreenPosition; training listeners put back once');
   assert.ok(doc.body.children[0].removed, 'overlay removed');
   assert.match(doc.body.children[0].children[0].className, /still/, 'reduced motion: no shrinking ring');
+  assert.deepEqual(shown, expectWords, 'one picked word per target, in order, none repeated');
+  assert.equal(new Set(shown).size, 5);
+  assert.match(wordEl.className, /check-word-text/);
 });
 
 test('startPostureCheck: lastBox() and the saved-posture line only on a good screen', (t) => {

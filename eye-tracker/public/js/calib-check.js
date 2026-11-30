@@ -29,7 +29,14 @@
     BACKLIGHT_FACE_MAX: 110, // ... with the face below this -> 뒤에서 빛이 들어와요
     // ---- 보정 확인 ----
     DOTS: Object.freeze([[0.5, 0.5], [0.2, 0.2], [0.8, 0.2], [0.8, 0.8], [0.2, 0.8]]),
-    DOT_MS: 1200, // each dot is shown this long ...
+    // The word the child reads aloud at each of the 5 targets (picked at random, no repeats within one
+    // check). Common 2-3 syllable nouns a child reads at a glance; no names, nothing sensitive.
+    CHECK_WORDS: Object.freeze([
+      '나무', '하늘', '바다', '구름', '사과', '바나나', '우유', '학교', '기차', '자동차',
+      '비행기', '고양이', '강아지', '토끼', '사자', '나비', '모자', '가방', '신발', '시계',
+      '공원', '과자', '라면', '아기', '두부', '무지개', '노래', '달걀',
+    ]),
+    DOT_MS: 1200, // each target (dot or word) is shown this long ...
     DISCARD_MS: 400, // ... and its first 400 ms of gaze are discarded (the eyes are still moving)
     MIN_SAMPLES: 5, // a dot with fewer kept predictions is invalid
     MIN_VALID_DOTS: 4, // fewer valid dots -> not passed
@@ -192,6 +199,18 @@
   }
 
   // ---- 보정 확인 ----------------------------------------------------------------------------
+  // n distinct words from CHECK_WORDS (all of them at most); `rand` is injectable for tests.
+  function pickCheckWords(n, rand = Math.random, pool = CALIB.CHECK_WORDS) {
+    const left = pool.slice();
+    const count = Math.max(0, Math.min(Math.floor(n) || 0, left.length));
+    const out = [];
+    for (let i = 0; i < count; i++) {
+      const j = Math.min(left.length - 1, Math.floor(rand() * left.length));
+      out.push(left.splice(j, 1)[0]);
+    }
+    return out;
+  }
+
   // samples: [{t (ms since the dot appeared), x, y}] gaze predictions for one dot at {x, y} (CSS px).
   // -> { valid, n, mx, my, dx, dy, dist } (median gaze after DISCARD_MS; dx/dy = gaze - dot).
   function dotError(samples, dot, t = CALIB) {
@@ -302,7 +321,7 @@
 
   const exported = {
     CALIB, median, faceBox, lumaStats, positionCard, distanceCard, brightnessCard, readyState, createStabilizer,
-    dotError, checkResult, resultKind, calibrationRecord, screenDiffers, postureHint, applyProfile, calibrationSummary,
+    pickCheckWords, dotError, checkResult, resultKind, calibrationRecord, screenDiffers, postureHint, applyProfile, calibrationSummary,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = exported;
   if (root) root.ReadingApp = Object.assign(root.ReadingApp || {}, exported);

@@ -180,20 +180,25 @@ label.select-field select {
 .ready-teacher { margin: 0; max-width: 640px; font-size: 14px; line-height: 1.5; color: var(--text-muted); }
 @media (min-width: 1200px) { .ready-card { width: 352px; } .ready-preview { width: 272px; height: 204px; } #s-ready { padding: var(--space-24) var(--space-64); } }
 
-/* ---- ② 보정 확인: 5 dots (overlay) and the result (Figma 80:347) ------------------------------ */
-.check-dot {
-  position: absolute; left: -16px; top: -16px; width: 32px; height: 32px; border-radius: 50%;
-  background: radial-gradient(circle, var(--surface) 0 4px, var(--calibration-target) 4.5px);
-  box-shadow: 0 0 0 20px rgba(232, 89, 12, .2);
+/* ---- ② 보정 확인: 5 words to read aloud (overlay) and the result (Figma 80:347) ---------------- */
+/* .check-word is a zero-size anchor that read.js moves to the target coordinate (translate); the word
+   box inside is centred on it, so the gaze target (the centre of the word box) is the old dot's spot. */
+.check-word { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+.check-word-text {
+  position: absolute; left: 0; top: 0; z-index: 1; transform: translate(-50%, -50%); white-space: nowrap;
+  padding: var(--space-12) var(--space-20); border-radius: var(--radius-xl);
+  font-size: clamp(40px, 6vw, 64px); line-height: 1.2; font-weight: 700; letter-spacing: .02em;
+  color: var(--reading-text); background: var(--reading-bg);
+  box-shadow: 0 0 0 4px var(--calibration-target), 0 0 0 16px rgba(232, 89, 12, .2);
 }
-.check-dot::after {
-  content: ""; position: absolute; left: 50%; top: 50%; width: 64px; height: 64px; margin: -32px 0 0 -32px;
+.check-word::after {
+  content: ""; position: absolute; left: 50%; top: 50%; z-index: 0; width: 240px; height: 240px; margin: -120px 0 0 -120px;
   border-radius: 50%; border: 2px solid var(--calibration-target); opacity: .6; transform: scale(.5);
 }
-.check-dot.run::after { animation: check-ring .8s ease-out forwards; }
-.check-dot.still::after { display: none; }
+.check-word.run::after { animation: check-ring .8s ease-out forwards; }
+.check-word.still::after { display: none; }
 @keyframes check-ring { from { transform: scale(1); } to { transform: scale(.5); } }
-@media (prefers-reduced-motion: reduce) { .check-dot::after { display: none; } }
+@media (prefers-reduced-motion: reduce) { .check-word::after { display: none; } }
 .check-foot { position: absolute; left: 0; right: 0; bottom: var(--space-40); display: flex; flex-direction: column; align-items: center; gap: var(--space-8); }
 .check-note { margin: 0; font-size: 24px; line-height: 1.4; font-weight: 700; color: var(--text-muted); }
 .check-progress { display: flex; align-items: center; gap: var(--space-8); margin: 0; font-size: 16px; font-weight: 700; color: var(--text-muted); }
