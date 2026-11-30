@@ -314,3 +314,88 @@ test('read.html wires WebGazer locally and keeps video off the network', () => {
   assert.match(src, /pagehide/);
   assert.doesNotMatch(src, /toDataURL|captureStream|MediaRecorder|drawImage/, 'no frame grabbing in the reading flow');
 });
+
+// ---- reading aids wired into the reading screen (read.js). Source-level SMOKE checks only: the
+// behaviour itself is covered by the pure helpers in tests/pace-band.test.js and tests/chunks.test.js
+// and by the browser check of the reading-aids plan.
+
+const readJs = () => read('js/read.js');
+const fnBody = (src, head) => {
+  const at = src.indexOf(head);
+  assert.ok(at >= 0, `${head} exists`);
+  const next = src.slice(at + head.length).search(/\n  (?:async )?function |\n  \/\/ ----/);
+  return src.slice(at, next < 0 ? undefined : at + head.length + next);
+};
+
+test('wiring smoke check: read.js reads aid only for staff (via parseAid) and the student never gets it', () => {
+  const js = readJs();
+  assert.match(js, /aid = parseAid\(location\.search, document\.documentElement\.dataset\.role !== 'student'\)/);
+  // the only place the address aid is read is parseAid
+  assert.doesNotMatch(js, /get\('aid'\)/);
+  assert.match(js, /parseAid,/, 'read.js takes parseAid from window.ReadingApp');
+});
+
+test('wiring smoke check: read.js sends the effective aid in the upload payload', () => {
+  const body = fnBody(readJs(), 'async function onDone()');
+  assert.match(body, /payload = \{ passageId: passage\.id, screen, words, samples, aid \}/);
+});
+
+test('wiring smoke check: read.js stops the pace band on page change, finish, and every screen change or error', () => {
+  const js = readJs();
+  const stopBand = fnBody(js, 'function stopBand()');
+  assert.match(stopBand, /paceBand\.stop\(\)/);
+  assert.match(stopBand, /paceBand = null/);
+  const startBand = fnBody(js, 'function startBand(boxes)');
+  assert.ok(startBand.indexOf('stopBand()') >= 0 && startBand.indexOf('stopBand()') < startBand.indexOf('startPaceBand('), 'the previous band is stopped before a new one starts');
+  // page change: showPage starts the band of the page it shows (which stops the previous one)
+  assert.match(fnBody(js, 'function showPage(n)'), /startBand\(boxes\)/);
+  assert.match(fnBody(js, 'function onNext()'), /stopBand\(\)/);
+  // finish: the band goes before the upload and the result screens
+  assert.match(fnBody(js, 'async function onDone()'), /stopBand\(\)/);
+  // every screen change (result, failure, error, consent, calibration) and leaving the page
+  assert.match(fnBody(js, 'function show(id)'), /stopBand\(\)/);
+  assert.match(fnBody(js, 'function stopCamera()'), /stopBand\(\)/);
+  assert.match(js, /addEventListener\('pagehide', stopCamera\)/);
+  // beginReading starts clean and shows the band for the first page / the base-size passage
+  const begin = fnBody(js, 'function beginReading()');
+  assert.match(begin, /stopBand\(\)/);
+  assert.match(begin, /startBand\(/);
+});
+
+test('wiring smoke check: chunk marks are applied per page after the layout and never change the uploaded boxes', () => {
+  const js = readJs();
+  const marks = fnBody(js, 'function markChunks(words)');
+  assert.match(marks, /chunkEnds\(words\)/);
+  assert.match(marks, /applyChunkMarks\(/);
+  assert.match(fnBody(js, 'function showPage(n)'), /markChunks\(/);
+  assert.match(fnBody(js, 'function beginReading()'), /markChunks\(/);
+  // marks come after the boxes were measured: layoutPassage / showFillText first, then markChunks
+  const page = fnBody(js, 'function showPage(n)');
+  assert.ok(page.indexOf('showFillText(') < page.indexOf('markChunks('));
+  // the practice text gets neither marks nor band
+  const practice = fnBody(js, 'function showPractice()');
+  assert.doesNotMatch(practice, /markChunks|startBand/);
+});
+
+test('wiring smoke check: a failed coach request leaves the child screen without an error (paceBase null)', () => {
+  const js = readJs();
+  const load = fnBody(js, 'async function loadPaceBase()');
+  assert.match(load, /\/api\/children\/\$\{child\.id\}\/coach/);
+  assert.match(load, /catch \{\s*return null;/);
+  assert.doesNotMatch(load, /showError|setupError|throw/);
+  // only a teacher/director session with a band aid asks at all
+  assert.match(js, /usesPace\(\) \? loadPaceBase\(\)/);
+  assert.match(js, /paceWpm\(await paceBaseReq, \{ w: window\.innerWidth, h: window\.innerHeight \}, child\.gradeBand\)/);
+});
+
+test('wiring smoke check: the aid line (ready-aid) exists in read.html, is teacher-only, hidden at first, and is set with textContent', () => {
+  const html = read('read.html');
+  const m = html.match(/<p id="ready-aid"[^>]*>/);
+  assert.ok(m, 'ready-aid paragraph');
+  assert.match(m[0], /class="ready-teacher teacher-only"/);
+  assert.match(m[0], /\shidden\b/);
+  assert.ok(html.indexOf('id="ready-aid"') > html.indexOf('id="ready-profile"'), 'next to ready-profile');
+  const js = readJs();
+  assert.match(fnBody(js, 'function enterReady()'), /\$\('ready-aid'\)\.textContent = aidLine\(aid, paceInfo\)/);
+  assert.match(fnBody(js, 'function enterReady()'), /\$\('ready-aid'\)\.hidden = aid === 'none'/);
+});

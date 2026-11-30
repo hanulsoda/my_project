@@ -5,7 +5,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { PACE, paceSchedule, paceWpm, startPaceBand } = require('../public/js/pace-band.js');
+const {
+  PACE, AIDS, paceSchedule, paceWpm, startPaceBand, parseAid, lineRects, lineWordCounts, aidLine,
+} = require('../public/js/pace-band.js');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
 
@@ -275,4 +277,76 @@ test('the band style lives in read.css on .pace-band and never touches the passa
   const js = fs.readFileSync(path.join(PUBLIC, 'js/pace-band.js'), 'utf8');
   assert.doesNotMatch(js, /innerHTML|insertAdjacentHTML|outerHTML|getElementById|querySelector/);
   assert.doesNotMatch(js, /\.transition\s*=/);
+});
+
+// ---- reading-screen helpers (parseAid, lineRects, lineWordCounts, aidLine) -----------------------
+
+test('parseAid: staff reads ?aid=none|chunks|pace|both, anything else is none', () => {
+  assert.deepEqual([...AIDS], ['none', 'chunks', 'pace', 'both']);
+  for (const a of AIDS) assert.equal(parseAid(`?child=3&aid=${a}`, true), a);
+  assert.equal(parseAid('?child=3&aid=other', true), 'none');
+  assert.equal(parseAid('?aid=CHUNKS', true), 'none');
+  assert.equal(parseAid('?aid=', true), 'none');
+  assert.equal(parseAid('?child=3', true), 'none');
+  assert.equal(parseAid('', true), 'none');
+  assert.equal(parseAid(undefined, true), 'none');
+  assert.equal(parseAid(null, true), 'none');
+  assert.equal(parseAid('?aid=both&aid=chunks', true), 'both'); // the first one counts, as URLSearchParams.get
+  assert.equal(parseAid('?aid=__proto__', true), 'none');
+});
+
+test('parseAid: a student session (or anything not exactly true) always gets none', () => {
+  for (const a of AIDS) assert.equal(parseAid(`?aid=${a}`, false), 'none');
+  assert.equal(parseAid('?aid=both', undefined), 'none');
+  assert.equal(parseAid('?aid=both', null), 'none');
+  assert.equal(parseAid('?aid=both', 'yes'), 'none');
+});
+
+const BOXES = [
+  { i: 0, line: 0, x: 40, y: 100, w: 50, h: 30 },
+  { i: 1, line: 0, x: 100, y: 102, w: 60, h: 28 },
+  { i: 2, line: 0, x: 170, y: 98, w: 40, h: 32 },
+  { i: 3, line: 1, x: 40, y: 150, w: 70, h: 30 },
+  { i: 4, line: 1, x: 120, y: 150, w: 90, h: 31 },
+];
+
+test('lineRects: one viewport rectangle per line from the word boxes (top=min y, bottom=max y+h, left=min x, right=max x+w)', () => {
+  assert.deepEqual(lineRects(BOXES), [
+    { top: 98, left: 40, width: 170, height: 32 }, // right 210, bottom 130
+    { top: 150, left: 40, width: 170, height: 31 },
+  ]);
+});
+
+test('lineRects: ordered by line number whatever the box order, leaves its input alone, ignores unusable boxes', () => {
+  const input = [BOXES[4], BOXES[0], { line: 0, x: NaN, y: 1, w: 1, h: 1 }, null, BOXES[3], BOXES[1], BOXES[2], { x: 1, y: 1, w: 1, h: 1 }];
+  const copy = JSON.stringify(input);
+  assert.deepEqual(lineRects(input), lineRects(BOXES));
+  assert.equal(JSON.stringify(input), copy);
+  assert.deepEqual(lineRects([]), []);
+  assert.deepEqual(lineRects(undefined), []);
+  assert.deepEqual(lineRects('x'), []);
+  // a gap in the line numbers (lines 0 and 2) keeps the order and does not invent a line
+  assert.equal(lineRects([{ line: 2, x: 0, y: 50, w: 10, h: 10 }, { line: 0, x: 0, y: 10, w: 10, h: 10 }]).length, 2);
+});
+
+test('lineWordCounts matches lineRects line for line and feeds paceSchedule', () => {
+  assert.deepEqual(lineWordCounts(BOXES), [3, 2]);
+  assert.equal(lineWordCounts(BOXES).length, lineRects(BOXES).length);
+  assert.deepEqual(lineWordCounts([]), []);
+  assert.deepEqual(lineWordCounts(undefined), []);
+  assert.deepEqual(paceSchedule(lineWordCounts(BOXES), 120), [1500, PACE.MIN_LINE_MS]); // 3 words = 1500 ms; 2 words = 1000 ms, raised to the minimum
+});
+
+test('aidLine: the one teacher-only line (empty for none)', () => {
+  assert.equal(aidLine('none', null), '');
+  assert.equal(aidLine('bogus', null), '');
+  assert.equal(aidLine('chunks', null), '선생님: 읽기 도움 끊어 읽기 표시');
+  assert.equal(aidLine('chunks', { wpm: 90, source: 'records' }), '선생님: 읽기 도움 끊어 읽기 표시');
+  assert.equal(aidLine('pace', { wpm: 90, source: 'records' }), '선생님: 속도 띠 90 낱말/분 (기록 기준)');
+  assert.equal(aidLine('pace', { wpm: 80, source: 'default' }), '선생님: 속도 띠 80 낱말/분 (기본값)');
+  assert.equal(aidLine('both', { wpm: 90, source: 'records' }), '선생님: 표시와 띠 함께 · 90 낱말/분 (기록 기준)');
+  assert.equal(aidLine('both', { wpm: 120, source: 'default' }), '선생님: 표시와 띠 함께 · 120 낱말/분 (기본값)');
+  // a band aid without a speed (should not happen) still says something true and never throws
+  assert.equal(aidLine('pace', null), '선생님: 속도 띠');
+  assert.equal(aidLine('both', null), '선생님: 표시와 띠 함께');
 });

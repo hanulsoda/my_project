@@ -8,11 +8,15 @@
 // ?profile=<session id>|latest (teacher) or a student's own latest passed check: the saved error
 // feeds the layout (errPx), kind/level/size are pre-selected and the measurement starts by itself.
 // The posture check and the ball calibration are never skipped.
+// ?aid=none|chunks|pace|both (teacher/director only; a student session is always 'none'): 끊어 읽기
+// 표시 (chunks.js, a class on the word spans) and/or 속도 띠 (pace-band.js, one fixed overlay). Neither
+// changes a word box, so the uploaded boxes are the same with and without; the upload carries `aid`.
 (function () {
   const {
     api, h, GRADE_LABEL, layoutPassage, fitFontPx, makeMeasure, planReading, fillColumn, FILL, runBallCalibration, startCapture,
     startPractice, PRACTICE_TEXT, CALIBRATION_SECONDS, watchGeometry, geometryOf,
     CALIB, checkResult, resultKind, calibrationRecord, applyProfile, postureHint, startPostureCheck, runDotCheck, longPressToggle,
+    chunkEnds, applyChunkMarks, paceSchedule, paceWpm, startPaceBand, parseAid, lineRects, lineWordCounts, aidLine,
   } = window.ReadingApp;
   const $ = (id) => document.getElementById(id);
   const SCREENS = ['s-loading', 's-error', 's-consent', 's-setup', 's-small', 's-ready', 's-check', 's-sending', 's-fail', 's-finish'];
@@ -44,11 +48,17 @@
   let profile = null; // applyProfile() of a saved check (errPx for the layout), or null
   let savedCheck = null; // the saved passed check as the server sent it (screen, posture): only for the 자리 잡기 hint
   let sittingBox = null; // posture.lastBox() when the child pressed 공 따라가기 start: {cx, cy, w} or null
+  let aid = 'none'; // the effective reading aid: none|chunks|pace|both (parseAid; always none for a student)
+  let paceBaseReq = null; // Promise of the saved-record paceBase ({wpm, screen} or null), only with a band aid
+  let paceInfo = null; // paceWpm() answer {wpm, source} for the band, or null
+  let paceBand = null; // startPaceBand() of the page being shown: stopped before any new one, and on every exit
+  let baseBoxes = []; // word boxes of the 지문 기본 크기 layout (renderPassage), for its one band
 
   // A phone (also turned sideways) or a viewport under 600px cannot measure (screen-size.js).
   const phoneRefused = () => window.ReadingApp.screenSize.phoneRefusal({ viewportW: window.innerWidth, screenW: window.screen.width, screenH: window.screen.height });
 
   function show(id) {
+    stopBand(); // no band over a result, failure, error, consent or calibration screen
     for (const s of SCREENS) $(s).hidden = s !== id;
     $('passage-wrap').hidden = true;
   }
@@ -60,6 +70,7 @@
   }
 
   function stopCamera() {
+    stopBand();
     const wasOn = cameraOn;
     cameraOn = false;
     if (practice) { practice.stop(); practice = null; }
@@ -165,7 +176,7 @@
     });
     el.style.fontSize = `${fit.fontPx}px`;
     basePitchPx = fit.fontPx * Number(passage.lineHeight);
-    if (fit.ok) layoutPassage(el, passage.text);
+    if (fit.ok) baseBoxes = layoutPassage(el, passage.text);
     return fit.ok;
   }
 
@@ -224,11 +235,48 @@
 
   const wordsOf = (text) => String(text).split(/\s+/).filter(Boolean);
 
+  // ---- reading aids: 끊어 읽기 표시 and 속도 띠 (the aid is cosmetic: a failure here never stops reading)
+  const usesChunks = () => aid === 'chunks' || aid === 'both';
+  const usesPace = () => aid === 'pace' || aid === 'both';
+
+  // After a page is laid out and its boxes measured: tags the words of that page (a class only).
+  function markChunks(words) {
+    if (!usesChunks()) return;
+    try { applyChunkMarks([...$('passage').querySelectorAll('span.w')], chunkEnds(words)); } catch { /* cosmetic */ }
+  }
+
+  function stopBand() {
+    if (paceBand) { paceBand.stop(); paceBand = null; }
+  }
+
+  // The band of the page being shown, from its own word boxes (viewport coordinates, `line` per page).
+  function startBand(boxes) {
+    stopBand();
+    if (!usesPace() || !paceInfo) return;
+    try {
+      paceBand = startPaceBand(document, lineRects(boxes), paceSchedule(lineWordCounts(boxes), paceInfo.wpm));
+    } catch { paceBand = null; }
+  }
+
+  // The coach's paceBase for this child ({wpm, screen} or null). Any failure (404, a student, an
+  // older server, no network) is silent: the band then starts at the grade default.
+  async function loadPaceBase() {
+    try {
+      const r = await api.get(`/api/children/${child.id}/coach`);
+      return r && r.paceBase && typeof r.paceBase === 'object' ? r.paceBase : null;
+    } catch {
+      return null;
+    }
+  }
+
   // Shows page n of the passage; its boxes get the passage-wide i, continuing line ids and `page`.
   function showPage(n) {
     pageIdx = n;
     const pg = plan.pages[n];
+    const pageText = wordsOf(passage.text).slice(pg.firstWord, pg.endWord);
     const boxes = showFillText(plan, wordsOf(passage.text), pg.firstWord, pg.endWord);
+    markChunks(pageText);
+    startBand(boxes); // stops the band of the page before
     const lineBase = pageWords.length ? pageWords[pageWords.length - 1].line + 1 : 0;
     for (const b of boxes) pageWords.push({ ...b, i: pg.firstWord + b.i, line: lineBase + b.line, page: n });
     setButtons(n === plan.pages.length - 1 ? 'done' : 'next');
@@ -312,6 +360,7 @@
     }
     attempts = 0;
     calibration = null;
+    paceInfo = usesPace() ? paceWpm(await paceBaseReq, { w: window.innerWidth, h: window.innerHeight }, child.gradeBand) : null;
     enterReady();
   }
 
@@ -329,6 +378,8 @@
     show('s-ready');
     $('ready-profile').hidden = !profile;
     $('ready-profile').textContent = profile ? profile.teacherLine : '';
+    $('ready-aid').textContent = aidLine(aid, paceInfo);
+    $('ready-aid').hidden = aid === 'none';
     if (posture) posture.stop();
     const card = (k) => $(`card-${k}`);
     posture = startPostureCheck(window.webgazer, {
@@ -436,6 +487,7 @@
   }
 
   function beginReading() {
+    stopBand();
     if (geometryBroken()) return abortChangedScreen();
     screenAtStart = geometryOf(window); // before the layout: the layout must be for this geometry
     pageWords = [];
@@ -445,6 +497,8 @@
     if (fillMode) showPage(0);
     else {
       if (!renderPassage()) return abortChangedScreen();
+      markChunks(wordsOf(passage.text));
+      startBand(baseBoxes);
       setButtons('done');
     }
     $('passage-wrap').classList.remove('measuring');
@@ -454,7 +508,7 @@
 
   function onNext() {
     if (!plan || !capture || pageIdx >= plan.pages.length - 1 || tooSoon()) return;
-    if (geometryBroken()) { capture.stop(); return abortChangedScreen(); }
+    if (geometryBroken()) { stopBand(); capture.stop(); return abortChangedScreen(); }
     capture.setPage(pageIdx + 1);
     showPage(pageIdx + 1);
   }
@@ -463,11 +517,12 @@
     if (!capture || tooSoon(DONE_MIN_SHOWN_MS)) return;
     const samples = capture.stop();
     capture = null;
+    stopBand();
     const now = geometryOf(window);
     const screen = { w: now.w, h: now.h };
     if (geometryBroken() || screen.w !== screenAtStart.w || screen.h !== screenAtStart.h) return abortChangedScreen();
     const words = fillMode ? pageWords : layoutPassage($('passage'), passage.text);
-    payload = { passageId: passage.id, screen, words, samples };
+    payload = { passageId: passage.id, screen, words, samples, aid };
     if (calibration) payload.calibration = calibration;
     await upload();
   }
@@ -531,6 +586,9 @@
       const list = await api.get('/api/children');
       child = list.find((c) => String(c.id) === id);
       if (!child) return showError('아이를 찾을 수 없습니다', '아이 목록에서 다시 선택해 주세요.');
+      // After the list call: it tells the page whether this is a student session (data-role).
+      aid = parseAid(location.search, document.documentElement.dataset.role !== 'student');
+      paceBaseReq = usesPace() ? loadPaceBase() : null; // started now, awaited at 시작; never rejects
       if (!child.consentDate) return show('s-consent');
       passages = await api.get(`/api/passages?gradeBand=${encodeURIComponent(child.gradeBand)}`);
       pool = await loadSuggestions().catch(() => null); // no pool (or an older server): sample passages

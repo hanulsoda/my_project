@@ -108,7 +108,57 @@
     };
   }
 
-  const exported = { PACE, paceSchedule, paceWpm, startPaceBand };
+  // ---- helpers of the reading screen (read.js), pure --------------------------------------------
+  const AIDS = Object.freeze(['none', 'chunks', 'pace', 'both']);
+
+  // ?aid=none|chunks|pace|both for a staff session; a student session (isStaff not exactly true) never
+  // reads the address, and an unknown or missing value is 'none'.
+  function parseAid(search, isStaff) {
+    if (isStaff !== true) return 'none';
+    let raw = null;
+    try { raw = new URLSearchParams(search == null ? '' : String(search)).get('aid'); } catch { raw = null; }
+    return AIDS.includes(raw) ? raw : 'none';
+  }
+
+  // Word boxes {line,x,y,w,h} grouped by `line` (ascending). Boxes without a usable line or numbers
+  // are ignored. The input is never changed.
+  function groupBoxes(boxes) {
+    const byLine = new Map();
+    for (const b of Array.isArray(boxes) ? boxes : []) {
+      if (!b || !Number.isInteger(b.line) || b.line < 0 || ![b.x, b.y, b.w, b.h].every(isNum)) continue;
+      if (!byLine.has(b.line)) byLine.set(b.line, []);
+      byLine.get(b.line).push(b);
+    }
+    return [...byLine.keys()].sort((a, b) => a - b).map((k) => byLine.get(k));
+  }
+
+  // One viewport rectangle per line: left = min x, top = min y, right = max x+w, bottom = max y+h.
+  function lineRects(boxes) {
+    return groupBoxes(boxes).map((line) => {
+      const left = Math.min(...line.map((b) => b.x));
+      const top = Math.min(...line.map((b) => b.y));
+      const right = Math.max(...line.map((b) => b.x + b.w));
+      const bottom = Math.max(...line.map((b) => b.y + b.h));
+      return { top, left, width: right - left, height: bottom - top };
+    });
+  }
+
+  // Words per line, in the same line order as lineRects (the input of paceSchedule).
+  function lineWordCounts(boxes) {
+    return groupBoxes(boxes).map((line) => line.length);
+  }
+
+  // The one teacher-only line on the 자리 잡기 screen; '' when no aid is on.
+  // pace: { wpm, source: 'records'|'default' } (paceWpm), or null.
+  function aidLine(aid, pace) {
+    const speed = pace && isPos(pace.wpm) ? `${pace.wpm} 낱말/분 (${pace.source === 'records' ? '기록 기준' : '기본값'})` : '';
+    if (aid === 'chunks') return '선생님: 읽기 도움 끊어 읽기 표시';
+    if (aid === 'pace') return speed ? `선생님: 속도 띠 ${speed}` : '선생님: 속도 띠';
+    if (aid === 'both') return speed ? `선생님: 표시와 띠 함께 · ${speed}` : '선생님: 표시와 띠 함께';
+    return '';
+  }
+
+  const exported = { PACE, AIDS, paceSchedule, paceWpm, startPaceBand, parseAid, lineRects, lineWordCounts, aidLine };
   if (typeof module !== 'undefined' && module.exports) module.exports = exported;
   if (root) root.ReadingApp = Object.assign(root.ReadingApp || {}, exported);
 })(typeof window !== 'undefined' ? window : undefined);
