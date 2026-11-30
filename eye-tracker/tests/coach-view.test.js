@@ -141,9 +141,9 @@ test('children page: the panel is built in the staff-only detail view, fetched o
 
 test('the coach panel exists nowhere a parent or student can reach', () => {
   // read.js asks GET /api/children/:id/coach for the pace base only (reading aids); it has no coach panel
-  const readSrc = read('js/read.js').replace(/^\s*\/\/.*$/gm, '');
+  const readSrc = read('js/read.js').replace(/^\s*\/\/.*$/gm, '').replace(/PACE\.COACH_WAIT_MS/g, 'PACE.WAIT'); // the wait constant is named after the request
   assert.equal((readSrc.match(/coach/gi) || []).length, 1, 'read.js mentions coach only in the one paceBase request');
-  assert.match(readSrc, /api\.get\(`\/api\/children\/\$\{child\.id\}\/coach`\)/);
+  assert.match(readSrc, /api\.get\(`\/api\/children\/\$\{child\.id\}\/coach`, \{ noRedirect: true \}\)/);
   assert.doesNotMatch(readSrc, /읽기 코치/);
   for (const f of ['report.html', 'js/report.js', 'read.html', 'index.html', 'login.html', 'invite.html', 'js/invite.js', 'js/practice.js']) {
     assert.doesNotMatch(read(f), /coach|읽기 코치/i, f);

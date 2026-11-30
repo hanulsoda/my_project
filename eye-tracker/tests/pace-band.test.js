@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const {
-  PACE, AIDS, paceSchedule, paceWpm, startPaceBand, parseAid, lineRects, lineWordCounts, aidLine,
+  PACE, AIDS, paceSchedule, paceWpm, startPaceBand, withTimeout, parseAid, lineRects, lineWordCounts, aidLine,
 } = require('../public/js/pace-band.js');
 
 const PUBLIC = path.join(__dirname, '..', 'public');
@@ -20,6 +20,7 @@ test('PACE is frozen with the spec values', () => {
   assert.equal(PACE.GAIN, 1.0);
   assert.deepEqual({ ...PACE.DEFAULT_WPM }, { elementary: 80, middle: 120, high: 150 });
   assert.equal(PACE.SCREEN_DIFF_RATIO, 0.15);
+  assert.equal(PACE.COACH_WAIT_MS, 2500);
   assert.throws(() => { 'use strict'; PACE.LEAD_MS = 1; }, TypeError);
 });
 
@@ -349,4 +350,67 @@ test('aidLine: the one teacher-only line (empty for none)', () => {
   // a band aid without a speed (should not happen) still says something true and never throws
   assert.equal(aidLine('pace', null), '선생님: 속도 띠');
   assert.equal(aidLine('both', null), '선생님: 표시와 띠 함께');
+});
+
+// ---- withTimeout (bounds the saved-record request in read.js onStart) ---------------------------
+
+// A manual clock for async tests: timers fire only on fireAll(); restored in finally.
+async function withAsyncClock(fn) {
+  const realSet = globalThis.setTimeout;
+  const realClear = globalThis.clearTimeout;
+  const timers = new Map();
+  let nextId = 1;
+  globalThis.setTimeout = (cb, ms) => { const id = nextId++; timers.set(id, { cb, ms }); return id; };
+  globalThis.clearTimeout = (id) => { timers.delete(id); };
+  const clock = { pending: () => timers.size, delays: () => [...timers.values()].map((t) => t.ms), fireAll() { for (const [id, t] of [...timers]) { timers.delete(id); t.cb(); } } };
+  try { return await fn(clock); } finally { globalThis.setTimeout = realSet; globalThis.clearTimeout = realClear; }
+}
+const flush = () => new Promise((r) => { const real = globalThis.setImmediate; real(r); });
+
+test('withTimeout: a fast promise wins with its value and the timer is cleared', async () => {
+  await withAsyncClock(async (clock) => {
+    const v = await withTimeout(Promise.resolve({ wpm: 90 }), 2500, null);
+    assert.deepEqual(v, { wpm: 90 });
+    assert.equal(clock.pending(), 0, 'no timer left behind');
+  });
+});
+
+test('withTimeout: a slow promise gives the fallback after ms; a late resolution changes nothing', async () => {
+  await withAsyncClock(async (clock) => {
+    let late;
+    const slow = new Promise((r) => { late = r; });
+    const out = withTimeout(slow, 2500, null);
+    assert.deepEqual(clock.delays(), [2500]);
+    let settled = false;
+    out.then(() => { settled = true; });
+    await flush();
+    assert.equal(settled, false, 'still waiting before the time is up');
+    clock.fireAll();
+    assert.equal(await out, null);
+    late({ wpm: 90 }); // too late
+    await flush();
+    assert.equal(await out, null);
+    assert.equal(clock.pending(), 0);
+  });
+});
+
+test('withTimeout: a rejected promise gives the fallback (never rejects) and clears the timer', async () => {
+  await withAsyncClock(async (clock) => {
+    assert.equal(await withTimeout(Promise.reject(new Error('down')), 2500, 'fb'), 'fb');
+    assert.equal(clock.pending(), 0);
+    assert.equal(await withTimeout(undefined, 2500, 'x'), undefined); // a non-promise is just a value
+  });
+});
+
+test('withTimeout: a rejection that comes after the timeout is swallowed too', async () => {
+  await withAsyncClock(async (clock) => {
+    let fail;
+    const slow = new Promise((_, rej) => { fail = rej; });
+    const out = withTimeout(slow, 100, 'fb');
+    clock.fireAll();
+    assert.equal(await out, 'fb');
+    fail(new Error('late'));
+    await flush(); // an unhandled rejection would fail the run
+    assert.equal(await out, 'fb');
+  });
 });

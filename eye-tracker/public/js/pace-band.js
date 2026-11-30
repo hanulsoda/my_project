@@ -14,6 +14,7 @@
     GAIN: 1.0, // records speed is multiplied by this
     DEFAULT_WPM: Object.freeze({ elementary: 80, middle: 120, high: 150 }), // words per minute
     SCREEN_DIFF_RATIO: 0.15, // records count only on a screen within 15% (width and height each)
+    COACH_WAIT_MS: 2500, // the most the child waits for the saved-record speed before the grade default is used
   });
 
   const isPos = (n) => typeof n === 'number' && Number.isFinite(n) && n > 0;
@@ -120,6 +121,23 @@
     return AIDS.includes(raw) ? raw : 'none';
   }
 
+  // Resolves with the promise's value, or with `fallback` after `ms` (or when the promise rejects).
+  // Never rejects; clears its timer when the promise wins; a later settle changes nothing.
+  function withTimeout(promise, ms, fallback) {
+    return new Promise((resolve) => {
+      let done = false;
+      let timer = null;
+      const finish = (v) => {
+        if (done) return;
+        done = true;
+        if (timer !== null) clearTimeout(timer);
+        resolve(v);
+      };
+      timer = setTimeout(() => finish(fallback), ms);
+      Promise.resolve(promise).then(finish, () => finish(fallback));
+    });
+  }
+
   // Word boxes {line,x,y,w,h} grouped by `line` (ascending). Boxes without a usable line or numbers
   // are ignored. The input is never changed.
   function groupBoxes(boxes) {
@@ -158,7 +176,7 @@
     return '';
   }
 
-  const exported = { PACE, AIDS, paceSchedule, paceWpm, startPaceBand, parseAid, lineRects, lineWordCounts, aidLine };
+  const exported = { PACE, AIDS, paceSchedule, paceWpm, startPaceBand, withTimeout, parseAid, lineRects, lineWordCounts, aidLine };
   if (typeof module !== 'undefined' && module.exports) module.exports = exported;
   if (root) root.ReadingApp = Object.assign(root.ReadingApp || {}, exported);
 })(typeof window !== 'undefined' ? window : undefined);

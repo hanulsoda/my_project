@@ -385,7 +385,7 @@ test('wiring smoke check: a failed coach request leaves the child screen without
   assert.doesNotMatch(load, /showError|setupError|throw/);
   // only a teacher/director session with a band aid asks at all
   assert.match(js, /usesPace\(\) \? loadPaceBase\(\)/);
-  assert.match(js, /paceWpm\(await paceBaseReq, \{ w: window\.innerWidth, h: window\.innerHeight \}, child\.gradeBand\)/);
+  assert.match(js, /paceWpm\(base, \{ w: window\.innerWidth, h: window\.innerHeight \}, child\.gradeBand\)/);
 });
 
 test('wiring smoke check: the aid line (ready-aid) exists in read.html, is teacher-only, hidden at first, and is set with textContent', () => {
@@ -398,4 +398,15 @@ test('wiring smoke check: the aid line (ready-aid) exists in read.html, is teach
   const js = readJs();
   assert.match(fnBody(js, 'function enterReady()'), /\$\('ready-aid'\)\.textContent = aidLine\(aid, paceInfo\)/);
   assert.match(fnBody(js, 'function enterReady()'), /\$\('ready-aid'\)\.hidden = aid === 'none'/);
+});
+
+test('wiring smoke check: onStart bounds the coach wait with PACE.COACH_WAIT_MS and stops if the camera was stopped meanwhile', () => {
+  const body = fnBody(readJs(), 'async function onStart()');
+  const wait = body.indexOf('await withTimeout(paceBaseReq, PACE.COACH_WAIT_MS, null)');
+  assert.ok(wait > 0, 'the saved-record wait is bounded');
+  assert.doesNotMatch(body, /await paceBaseReq/);
+  const guard = body.indexOf('if (!cameraOn) return;');
+  assert.ok(guard > wait && guard < body.indexOf('enterReady()'), 'cameraOn guard after the await, before enterReady');
+  // a 401 stays silent: no redirect for the coach request
+  assert.match(fnBody(readJs(), 'async function loadPaceBase()'), /\{ noRedirect: true \}/);
 });

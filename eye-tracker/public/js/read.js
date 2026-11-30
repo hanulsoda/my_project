@@ -16,7 +16,7 @@
     api, h, GRADE_LABEL, layoutPassage, fitFontPx, makeMeasure, planReading, fillColumn, FILL, runBallCalibration, startCapture,
     startPractice, PRACTICE_TEXT, CALIBRATION_SECONDS, watchGeometry, geometryOf,
     CALIB, checkResult, resultKind, calibrationRecord, applyProfile, postureHint, startPostureCheck, runDotCheck, longPressToggle,
-    chunkEnds, applyChunkMarks, paceSchedule, paceWpm, startPaceBand, parseAid, lineRects, lineWordCounts, aidLine,
+    chunkEnds, applyChunkMarks, paceSchedule, paceWpm, startPaceBand, withTimeout, PACE, parseAid, lineRects, lineWordCounts, aidLine,
   } = window.ReadingApp;
   const $ = (id) => document.getElementById(id);
   const SCREENS = ['s-loading', 's-error', 's-consent', 's-setup', 's-small', 's-ready', 's-check', 's-sending', 's-fail', 's-finish'];
@@ -262,7 +262,7 @@
   // older server, no network) is silent: the band then starts at the grade default.
   async function loadPaceBase() {
     try {
-      const r = await api.get(`/api/children/${child.id}/coach`);
+      const r = await api.get(`/api/children/${child.id}/coach`, { noRedirect: true }); // a 401 stays silent too
       return r && r.paceBase && typeof r.paceBase === 'object' ? r.paceBase : null;
     } catch {
       return null;
@@ -360,7 +360,10 @@
     }
     attempts = 0;
     calibration = null;
-    paceInfo = usesPace() ? paceWpm(await paceBaseReq, { w: window.innerWidth, h: window.innerHeight }, child.gradeBand) : null;
+    // A slow saved-record request must not hold the child: after COACH_WAIT_MS the grade default is used.
+    const base = usesPace() ? await withTimeout(paceBaseReq, PACE.COACH_WAIT_MS, null) : null;
+    if (!cameraOn) return; // the page was left (pagehide/stopCamera) during the wait
+    paceInfo = usesPace() ? paceWpm(base, { w: window.innerWidth, h: window.innerHeight }, child.gradeBand) : null;
     enterReady();
   }
 
