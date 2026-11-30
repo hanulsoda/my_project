@@ -13,6 +13,11 @@
 //   change starts a new baseline; sessions without a `passageId` count as one passage).
 // - The "same screen" rule is the one used for reusing a stored posture (width and height each
 //   within SCREEN_DIFF_RATIO).
+// - Reading-aid sessions (`aid` 'chunks' | 'pace' | 'both') are kept apart: findings, progress,
+//   need_more, excluded and the reference screen come from plain sessions only (`aid` missing,
+//   null, 'none' or anything unknown). Aided sessions only feed `aidEffect`, which compares the
+//   latest AID_MIN of one aid kind with the latest AID_MIN plain ones. That is a difference between
+//   records, not a cause (practice, fatigue and passage difficulty are mixed in).
 
 const COACH = Object.freeze({
   MIN_RELIABLE: 3, // fewer comparable reliable sessions than this: no judgement ("need_more")
@@ -25,6 +30,8 @@ const COACH = Object.freeze({
   CHANGE_RATIO: 0.15, // progress: a relative change under this counts as "same"
   MIN_RATE_DELTA: 0.05, // progress, rate parts: an absolute change of this much or less per line counts as "same"
   SCREEN_DIFF_RATIO: 0.15, // width and height each within this of the reference screen
+  AID_MIN: 3, // aid effect: sessions needed (and compared) per arm, with an aid and without one
+  PACE_MIN_REF: 2, // aid speed part / pace base: reference sessions needed per group
 });
 
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -167,13 +174,25 @@ function compare(prev, recent, higherIsBetter, minDelta = 0) {
 
 const HOLD_PARTS = { speed: 'hold', regressions: 'hold', skips: 'hold' };
 
+// Parts -> one status (see the progress contract below).
+function rollUp(parts) {
+  const values = Object.values(parts);
+  const better = values.includes('better');
+  const worse = values.includes('worse');
+  if (better && worse) return 'mixed';
+  if (worse) return 'worse';
+  if (better) return 'better';
+  return values.every((v) => v === 'hold') ? 'hold' : 'same';
+}
+
+const medianOf = (sessions, pick) => median(sessions.map((s) => pick(s.metrics)).filter((v) => v !== null));
+const finiteWpm = (sessions) => sessions.map((s) => num(s.metrics.wpm)).filter((w) => w !== null);
+
 function progressFor(comparable) {
   const R = COACH.RECENT;
   if (comparable.length < 2 * R) return { status: 'hold', parts: { ...HOLD_PARTS } };
   const recent = comparable.slice(-R);
   const prev = comparable.slice(-2 * R, -R);
-
-  const medianOf = (sessions, pick) => median(sessions.map((s) => pick(s.metrics)).filter((v) => v !== null));
 
   // Speed: reference sessions of the latest reference passage only, at least 2 in each window.
   const sharedRefs = new Set(sameRefPassage(comparable));
@@ -188,15 +207,72 @@ function progressFor(comparable) {
     regressions: compare(medianOf(prev, regressionRate), medianOf(recent, regressionRate), false, COACH.MIN_RATE_DELTA),
     skips: compare(medianOf(prev, skipRate), medianOf(recent, skipRate), false, COACH.MIN_RATE_DELTA),
   };
-  const values = Object.values(parts);
-  const better = values.includes('better');
-  const worse = values.includes('worse');
-  let status = 'same';
-  if (better && worse) status = 'mixed';
-  else if (worse) status = 'worse';
-  else if (better) status = 'better';
-  else if (values.every((v) => v === 'hold')) status = 'hold';
-  return { status, parts };
+  return { status: rollUp(parts), parts };
+}
+
+const AIDS = ['chunks', 'pace', 'both'];
+// A session with a known aid is "aided"; everything else (missing, null, 'none', unknown) is plain.
+const isAided = (s) => AIDS.includes(s.aid);
+
+// The aided sessions of one kind vs the plain ones: the latest AID_MIN of each, both on the
+// reference screen. `order` maps a session to its place in the input (oldest first).
+// Speed is only judged for 'chunks' (a pace band sets the speed itself, so for 'pace' and 'both' it
+// would be circular): on the latest reference passage both arms read, with PACE_MIN_REF+ reads each.
+function aidSpeed(aid, withS, without, order) {
+  if (aid !== 'chunks') return 'hold';
+  const refs = (group) => group.filter((s) => s.kind === 'reference');
+  const pid = (s) => s.passageId ?? null;
+  const withRefs = refs(withS);
+  const withoutRefs = refs(without);
+  const inWithout = new Set(withoutRefs.map(pid));
+  const shared = new Set(withRefs.map(pid).filter((id) => inWithout.has(id)));
+  if (!shared.size) return 'hold';
+  let latestId = null;
+  let latestAt = -1;
+  for (const s of [...withRefs, ...withoutRefs]) {
+    const at = order.get(s);
+    if (shared.has(pid(s)) && at > latestAt) { latestAt = at; latestId = pid(s); }
+  }
+  const on = (group) => finiteWpm(group.filter((s) => pid(s) === latestId));
+  const w = on(withRefs);
+  const o = on(withoutRefs);
+  return w.length >= COACH.PACE_MIN_REF && o.length >= COACH.PACE_MIN_REF ? compare(median(o), median(w), true) : 'hold';
+}
+
+// comparable: plain sessions on the reference screen. aided: aided reliable sessions on that screen.
+// One item per aid kind that has at least one such session, ordered chunks, pace, both.
+function aidEffectFor(comparable, aided, order) {
+  const A = COACH.AID_MIN;
+  const without = comparable.slice(-A);
+  const out = [];
+  for (const aid of AIDS) {
+    const withS = aided.filter((s) => s.aid === aid).slice(-A);
+    if (!withS.length) continue;
+    const sizes = { withN: withS.length, withoutN: without.length };
+    if (withS.length < A || without.length < A) {
+      out.push({ aid, status: 'hold', parts: { ...HOLD_PARTS }, ...sizes });
+      continue;
+    }
+    const parts = {
+      speed: aidSpeed(aid, withS, without, order),
+      regressions: compare(medianOf(without, regressionRate), medianOf(withS, regressionRate), false, COACH.MIN_RATE_DELTA),
+      skips: compare(medianOf(without, skipRate), medianOf(withS, skipRate), false, COACH.MIN_RATE_DELTA),
+    };
+    out.push({ aid, status: rollUp(parts), parts, ...sizes });
+  }
+  return out;
+}
+
+// The speed a pace band can start from: median wpm of the latest RECENT plain reference sessions on
+// the reference screen, when PACE_MIN_REF or more of them have a wpm; otherwise null.
+function paceBaseFor(comparable, refScreen) {
+  const wpms = finiteWpm(comparable.filter((s) => s.kind === 'reference').slice(-COACH.RECENT));
+  const w = refScreen ? num(refScreen.w) : null;
+  const h = refScreen ? num(refScreen.h) : null;
+  return {
+    wpm: wpms.length >= COACH.PACE_MIN_REF ? Math.round(median(wpms)) : null,
+    screen: w !== null && h !== null ? { w, h } : null,
+  };
 }
 
 // Progress contract: `{ status: 'better'|'same'|'worse'|'mixed'|'hold', parts: { speed, regressions,
@@ -204,27 +280,36 @@ function progressFor(comparable) {
 // 'worse'; some better and none worse is 'better'; one of each is 'mixed' (never 'worse': we do not
 // say more than the data supports); every part 'hold' is 'hold'; anything else is 'same'.
 //
-// sessions: oldest first, `{ id, kind: 'reference'|'new', passageId?, startedAt, screen: {w,h}, metrics }`,
+// sessions: oldest first, `{ id, kind: 'reference'|'new', passageId?, aid?, startedAt, screen: {w,h}, metrics }`,
 // metrics as returned by applyQualityRule. Returns
-// `{ status: 'ok'|'need_more', comparable, excluded, findings, progress }`.
+// `{ status: 'ok'|'need_more', comparable, excluded, findings, progress, aidEffect, paceBase }`;
+// `aidEffect` is `[{ aid, status, parts, withN, withoutN }]` (progress-like status) and `paceBase`
+// is `{ wpm: number|null, screen: {w,h}|null }`. Everything except those two sees plain sessions only.
 function coachFor(sessions) {
   const reliable = (Array.isArray(sessions) ? sessions : [])
     .filter((s) => s && s.metrics && typeof s.metrics === 'object' && s.metrics.reliable === true);
-  if (!reliable.length) {
-    return { status: 'need_more', comparable: 0, excluded: 0, findings: [], progress: { status: 'hold', parts: { ...HOLD_PARTS } } };
+  const plain = reliable.filter((s) => !isAided(s));
+  const base = { findings: [], progress: { status: 'hold', parts: { ...HOLD_PARTS } }, aidEffect: [], paceBase: { wpm: null, screen: null } };
+  if (!plain.length) {
+    return { status: 'need_more', comparable: 0, excluded: 0, ...base };
   }
-  const refScreen = reliable[reliable.length - 1].screen;
-  const comparable = reliable.filter((s) => sameScreen(s.screen, refScreen));
-  const excluded = reliable.length - comparable.length;
+  const refScreen = plain[plain.length - 1].screen;
+  const comparable = plain.filter((s) => sameScreen(s.screen, refScreen));
+  const excluded = plain.length - comparable.length;
+  const paceBase = paceBaseFor(comparable, refScreen);
   if (comparable.length < COACH.MIN_RELIABLE) {
-    return { status: 'need_more', comparable: comparable.length, excluded, findings: [], progress: { status: 'hold', parts: { ...HOLD_PARTS } } };
+    return { status: 'need_more', comparable: comparable.length, excluded, ...base, paceBase };
   }
+  const order = new Map(reliable.map((s, i) => [s, i]));
+  const aided = reliable.filter((s) => isAided(s) && sameScreen(s.screen, refScreen));
   return {
     status: 'ok',
     comparable: comparable.length,
     excluded,
     findings: findingsFor(comparable),
     progress: progressFor(comparable),
+    aidEffect: aidEffectFor(comparable, aided, order),
+    paceBase,
   };
 }
 

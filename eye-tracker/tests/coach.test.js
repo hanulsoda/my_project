@@ -195,6 +195,7 @@ test('COACH is frozen', () => {
   assert.deepEqual({ ...COACH }, {
     MIN_RELIABLE: 3, RECENT: 3, HOLD_IN: 2, REGRESSION_RATE: 0.35, SKIP_RATE: 0.15,
     SLOW_RATIO: 0.75, LONG_LINE_RATE: 0.25, CHANGE_RATIO: 0.15, MIN_RATE_DELTA: 0.05, SCREEN_DIFF_RATIO: 0.15,
+    AID_MIN: 3, PACE_MIN_REF: 2,
   });
 });
 
@@ -344,4 +345,223 @@ test('progress speed: a band change holds the speed part instead of calling it w
     refOn('mid-ref', 120), refOn('mid-ref', 120), refOn('mid-ref', 120),
   ]);
   assert.equal(enough.progress.parts.speed, 'better');
+});
+
+// ---- Reading aids: aided sessions are kept apart; aidEffect compares the latest AID_MIN of an aid
+// kind with the latest AID_MIN plain sessions; paceBase is the plain reference-passage speed.
+const tablet = { screen: { w: 820, h: 1180 } };
+// 20-line sessions: one regression = 0.05 per line.
+const aidMk = (aid, reg, over = {}) => mk({ aid, ...over, metrics: { linesRead: 20, totalLines: 20, regressions: reg, ...over.metrics } });
+const plainN = (n, reg, over) => Array.from({ length: n }, () => aidMk('none', reg, over));
+const aidN = (aid, n, reg, over) => Array.from({ length: n }, () => aidMk(aid, reg, over));
+const effect = (r, aid) => r.aidEffect.find((x) => x.aid === aid);
+
+test('COACH has AID_MIN and PACE_MIN_REF', () => {
+  assert.equal(COACH.AID_MIN, 3);
+  assert.equal(COACH.PACE_MIN_REF, 2);
+});
+
+test('aid sessions never create findings or change need_more', () => {
+  const r = coachFor([...many(2), ...many(5, { aid: 'chunks', metrics: { regressions: 5, linesRead: 10 } })]);
+  assert.equal(r.status, 'need_more');
+  assert.equal(r.comparable, 2);
+  assert.deepEqual(r.findings, []);
+  assert.equal(r.excluded, 0);
+  assert.deepEqual(r.aidEffect, []);
+  // with enough plain sessions the aided ones still produce no finding
+  const ok = coachFor([...many(3), ...many(5, { aid: 'both', metrics: { regressions: 5, linesRead: 10, completed: false } })]);
+  assert.equal(ok.status, 'ok');
+  assert.deepEqual(ok.findings, []);
+  assert.equal(ok.comparable, 3);
+});
+
+test('aid null, undefined, none and an unknown string all count as plain', () => {
+  const r = coachFor([mk({ aid: null }), mk(), mk({ aid: 'none' }), mk({ aid: 'laser' }), mk({ aid: undefined })]);
+  assert.equal(r.status, 'ok');
+  assert.equal(r.comparable, 5);
+  assert.deepEqual(r.aidEffect, []);
+});
+
+test('aid sessions do not count in excluded; the reference screen is the latest plain session', () => {
+  const r = coachFor([...many(2, { aid: 'chunks', ...tablet }), ...many(3)]);
+  assert.equal(r.excluded, 0);
+  assert.equal(r.comparable, 3);
+  // the newest session is aided on another screen: it does not move the reference screen
+  const newest = coachFor([...many(3), ...many(2, { aid: 'pace', ...tablet })]);
+  assert.equal(newest.comparable, 3);
+  assert.equal(newest.excluded, 0);
+  // plain sessions on another screen still count as excluded
+  const mixed = coachFor([mk(tablet), ...many(2, { aid: 'chunks', ...tablet }), ...many(3)]);
+  assert.equal(mixed.excluded, 1);
+});
+
+test('aidEffect is hold with fewer than 3 aid or 3 plain sessions', () => {
+  const fewAid = coachFor([...plainN(3, 2), ...aidN('chunks', 2, 0)]);
+  assert.equal(fewAid.aidEffect.length, 1);
+  assert.deepEqual(effect(fewAid, 'chunks'), {
+    aid: 'chunks', status: 'hold', parts: { speed: 'hold', regressions: 'hold', skips: 'hold' }, withN: 2, withoutN: 3,
+  });
+  // plain count is MIN_RELIABLE = AID_MIN = 3, so a short plain arm is need_more and aidEffect is []
+  const fewPlain = coachFor([...plainN(2, 2), ...aidN('chunks', 3, 0)]);
+  assert.deepEqual(fewPlain.aidEffect, []);
+  const enough = coachFor([...plainN(3, 2), ...aidN('chunks', 3, 0)]);
+  assert.equal(effect(enough, 'chunks').status, 'better');
+  assert.equal(effect(enough, 'chunks').withN, 3);
+  assert.equal(effect(enough, 'chunks').withoutN, 3);
+  // aided sessions on another screen do not count toward the minimum
+  const otherScreen = coachFor([...plainN(3, 2), ...aidN('chunks', 2, 0), ...aidN('chunks', 1, 0, tablet)]);
+  assert.equal(effect(otherScreen, 'chunks').status, 'hold');
+  assert.equal(effect(otherScreen, 'chunks').withN, 2);
+  // unreliable aided sessions are excluded
+  const unreliable = coachFor([...plainN(3, 2), ...aidN('chunks', 2, 0), ...aidN('chunks', 3, 0, { metrics: { reliable: false } })]);
+  assert.equal(effect(unreliable, 'chunks').withN, 2);
+});
+
+test('aidEffect compares the latest 3 of each arm (not the whole history)', () => {
+  // older plain sessions are bad (0.5 per line); the latest 3 plain are 0.2, same as the chunks sessions
+  const r = coachFor([...plainN(3, 10), ...plainN(3, 4), ...aidN('chunks', 3, 4)]);
+  const e = effect(r, 'chunks');
+  assert.equal(e.parts.regressions, 'same');
+  assert.equal(e.status, 'same');
+  assert.equal(e.withoutN, 3);
+  // and older aided sessions do not count either: 3 old good ones then 3 recent equal ones
+  const r2 = coachFor([...plainN(3, 4), ...aidN('chunks', 3, 0), ...aidN('chunks', 3, 4)]);
+  assert.equal(effect(r2, 'chunks').parts.regressions, 'same');
+});
+
+test('chunks better when regressions fall by more than 0.05; same at or under the floor', () => {
+  // plain 2/20 = 0.10
+  assert.equal(effect(coachFor([...plainN(3, 2), ...aidN('chunks', 3, 1)]), 'chunks').parts.regressions, 'same', 'exactly 0.05 lower');
+  assert.equal(effect(coachFor([...plainN(3, 2), ...aidN('chunks', 3, 1)]), 'chunks').status, 'same');
+  assert.equal(effect(coachFor([...plainN(3, 2), ...aidN('chunks', 3, 3)]), 'chunks').parts.regressions, 'same', 'exactly 0.05 higher');
+  assert.equal(effect(coachFor([...plainN(3, 2), ...aidN('chunks', 3, 0)]), 'chunks').parts.regressions, 'better', '0.10 lower');
+  assert.equal(effect(coachFor([...plainN(3, 2), ...aidN('chunks', 3, 4)]), 'chunks').parts.regressions, 'worse', '0.10 higher');
+  assert.equal(effect(coachFor([...plainN(3, 2), ...aidN('chunks', 3, 0)]), 'chunks').status, 'better');
+  assert.equal(effect(coachFor([...plainN(3, 2), ...aidN('chunks', 3, 4)]), 'chunks').status, 'worse');
+  // floating point: 3/20 - 2/20 and 4/20 - 3/20 are both a 0.05 change
+  assert.equal(effect(coachFor([...plainN(3, 2), ...aidN('chunks', 3, 3)]), 'chunks').parts.regressions, 'same');
+  assert.equal(effect(coachFor([...plainN(3, 3), ...aidN('chunks', 3, 4)]), 'chunks').parts.regressions, 'same');
+  // skips use the same rule
+  const skipsWorse = coachFor([...plainN(3, 0), ...aidN('chunks', 3, 0, { metrics: { skippedLines: 2 } })]);
+  assert.equal(effect(skipsWorse, 'chunks').parts.skips, 'worse');
+  assert.equal(effect(skipsWorse, 'chunks').parts.regressions, 'same');
+  assert.equal(effect(skipsWorse, 'chunks').status, 'worse');
+  const skipsAtFloor = coachFor([...plainN(3, 0), ...aidN('chunks', 3, 0, { metrics: { skippedLines: 1 } })]);
+  assert.equal(effect(skipsAtFloor, 'chunks').parts.skips, 'same');
+  // one better and one worse part is mixed
+  const mixed = coachFor([...plainN(3, 4), ...aidN('chunks', 3, 0, { metrics: { skippedLines: 3 } })]);
+  assert.equal(effect(mixed, 'chunks').parts.regressions, 'better');
+  assert.equal(effect(mixed, 'chunks').parts.skips, 'worse');
+  assert.equal(effect(mixed, 'chunks').status, 'mixed');
+});
+
+test('pace and both keep speed hold, status from regressions and skips only', () => {
+  const refs = (aid, wpm, reg, over) => Array.from({ length: 3 }, () => aidMk(aid, reg, { kind: 'reference', passageId: 'p', ...over, metrics: { wpm, ...(over && over.metrics) } }));
+  const r = coachFor([...refs('none', 100, 2), ...refs('pace', 200, 0), ...refs('both', 50, 4)]);
+  const pace = effect(r, 'pace');
+  assert.equal(pace.parts.speed, 'hold');
+  assert.equal(pace.parts.regressions, 'better');
+  assert.equal(pace.status, 'better');
+  const both = effect(r, 'both');
+  assert.equal(both.parts.speed, 'hold');
+  assert.equal(both.parts.regressions, 'worse');
+  assert.equal(both.status, 'worse');
+  // with nothing else to judge by (all parts hold or same), a speed-only change gives same, never better
+  const same = coachFor([...refs('none', 100, 2), ...refs('pace', 200, 2)]);
+  assert.equal(effect(same, 'pace').status, 'same');
+});
+
+test('chunks speed uses one shared latest reference passage with 2+ per arm, else hold', () => {
+  const ref = (aid, pid, wpm) => aidMk(aid, 0, { kind: 'reference', passageId: pid, metrics: { wpm } });
+  const run = (plain, chunks) => effect(coachFor([...plain, ...chunks]), 'chunks');
+  // 3 shared reads each: speed is judged with the 15% rule
+  const base = [ref('none', 'a', 100), ref('none', 'a', 100), ref('none', 'a', 100)];
+  assert.equal(run(base, [ref('chunks', 'a', 150), ref('chunks', 'a', 150), ref('chunks', 'a', 150)]).parts.speed, 'better');
+  assert.equal(run(base, [ref('chunks', 'a', 70), ref('chunks', 'a', 70), ref('chunks', 'a', 70)]).parts.speed, 'worse');
+  assert.equal(run(base, [ref('chunks', 'a', 110), ref('chunks', 'a', 110), ref('chunks', 'a', 110)]).parts.speed, 'same');
+  assert.equal(run(base, [ref('chunks', 'a', 110), ref('chunks', 'a', 110), ref('chunks', 'a', 110)]).status, 'same');
+  // exactly 2 per arm is enough (the third session of each is a new passage)
+  const two = run([ref('none', 'a', 100), ref('none', 'a', 100), aidMk('none', 0)], [ref('chunks', 'a', 150), ref('chunks', 'a', 150), aidMk('chunks', 0)]);
+  assert.equal(two.parts.speed, 'better');
+  // only 1 reference read on one side: hold
+  const one = run([ref('none', 'a', 100), aidMk('none', 0), aidMk('none', 0)], [ref('chunks', 'a', 150), ref('chunks', 'a', 150), aidMk('chunks', 0)]);
+  assert.equal(one.parts.speed, 'hold');
+  // the arms read different passages: hold
+  const apart = run(base, [ref('chunks', 'b', 150), ref('chunks', 'b', 150), ref('chunks', 'b', 150)]);
+  assert.equal(apart.parts.speed, 'hold');
+  // only the latest shared passage counts: 'b' is the latest one both arms read, with 1 read each, so hold even though 'a' has 2 each
+  const latest = run(
+    [ref('none', 'a', 100), ref('none', 'a', 100), ref('none', 'b', 100)],
+    [ref('chunks', 'a', 150), ref('chunks', 'a', 150), ref('chunks', 'b', 150)],
+  );
+  assert.equal(latest.parts.speed, 'hold');
+  // a mixed arm uses the shared passage only: 'a' has 2 each, 'b' was read by the aided arm only
+  const shared = run(
+    [ref('none', 'a', 100), ref('none', 'a', 100), aidMk('none', 0)],
+    [ref('chunks', 'a', 150), ref('chunks', 'a', 150), ref('chunks', 'b', 40)],
+  );
+  assert.equal(shared.parts.speed, 'better');
+  // all parts hold: status hold
+  const none = run([aidMk('none', 0), aidMk('none', 0), aidMk('none', 0)], [aidMk('chunks', 0), aidMk('chunks', 0), aidMk('chunks', 0)]);
+  assert.equal(none.parts.speed, 'hold');
+});
+
+test('aidEffect only lists aid kinds that have sessions, ordered chunks, pace, both', () => {
+  const plain = plainN(3, 2);
+  assert.deepEqual(coachFor(plain).aidEffect, []);
+  const one = coachFor([...plain, ...aidN('pace', 1, 0)]);
+  assert.deepEqual(one.aidEffect.map((e) => e.aid), ['pace']);
+  assert.equal(one.aidEffect[0].status, 'hold');
+  const all = coachFor([...plain, ...aidN('both', 3, 0), ...aidN('pace', 1, 0), ...aidN('chunks', 3, 0)]);
+  assert.deepEqual(all.aidEffect.map((e) => e.aid), ['chunks', 'pace', 'both']);
+  assert.deepEqual(all.aidEffect.map((e) => e.status), ['better', 'hold', 'better']);
+  // aid kinds are not mixed: chunks sessions never feed the pace item
+  const split = coachFor([...plain, ...aidN('chunks', 2, 0), ...aidN('pace', 2, 0)]);
+  assert.deepEqual(split.aidEffect.map((e) => [e.aid, e.withN, e.status]), [['chunks', 2, 'hold'], ['pace', 2, 'hold']]);
+});
+
+test('aidEffect is [] when need_more, and for an empty or all-unreliable input', () => {
+  assert.deepEqual(coachFor(plainN(2, 2)).aidEffect, []);
+  assert.deepEqual(coachFor([...plainN(2, 2), ...aidN('chunks', 4, 0)]).aidEffect, []);
+  assert.deepEqual(coachFor([]).aidEffect, []);
+  assert.deepEqual(coachFor(aidN('chunks', 4, 0)).aidEffect, []);
+  assert.equal(coachFor(aidN('chunks', 4, 0)).status, 'need_more');
+});
+
+test('paceBase.wpm is the median of the last 3 plain reference sessions, null under 2, screen is the reference screen', () => {
+  const ref = (wpm, over = {}) => mk({ kind: 'reference', ...over, metrics: { wpm, ...over.metrics } });
+  // last 3 of 4 reference sessions: [100, 110, 121] -> 110 (the 200 is too old)
+  const r = coachFor([ref(200), ref(100), mk(), ref(110), ref(121)]);
+  assert.equal(r.paceBase.wpm, 110);
+  assert.deepEqual(r.paceBase.screen, { w: 1280, h: 800 });
+  // even count rounds: (100 + 111) / 2 = 105.5 -> 106
+  assert.equal(coachFor([ref(100), ref(111), mk()]).paceBase.wpm, 106);
+  // under PACE_MIN_REF reference sessions: null, but the screen is still known
+  const one = coachFor([ref(100), mk(), mk()]);
+  assert.equal(one.paceBase.wpm, null);
+  assert.deepEqual(one.paceBase.screen, { w: 1280, h: 800 });
+  // aided, other-screen, unreliable and new-passage sessions do not count
+  const filtered = coachFor([
+    ref(100), mk(),
+    ref(300, { aid: 'chunks' }), ref(300, tablet), ref(300, { metrics: { reliable: false } }),
+    mk({ metrics: { wpm: 300 } }),
+  ]);
+  assert.equal(filtered.paceBase.wpm, null);
+  assert.equal(coachFor([ref(100), ref(120), ref(300, { aid: 'pace' })]).paceBase.wpm, 110);
+  // computed even when the coach is need_more
+  const early = coachFor([ref(90), ref(110)]);
+  assert.equal(early.status, 'need_more');
+  assert.equal(early.paceBase.wpm, 100);
+  // no plain reliable session at all
+  assert.deepEqual(coachFor([]).paceBase, { wpm: null, screen: null });
+  assert.deepEqual(coachFor(aidN('chunks', 3, 0)).paceBase, { wpm: null, screen: null });
+  // the reference screen follows the latest plain session, not an aided one
+  assert.deepEqual(coachFor([ref(100), ref(100), mk(tablet), mk({ aid: 'both' })]).paceBase.screen, { w: 820, h: 1180 });
+});
+
+test('coachFor with aided sessions does not mutate its input', () => {
+  const sessions = [...plainN(3, 2), ...aidN('chunks', 3, 0), ...aidN('pace', 3, 1)];
+  const before = JSON.stringify(sessions);
+  coachFor(sessions);
+  assert.equal(JSON.stringify(sessions), before);
 });

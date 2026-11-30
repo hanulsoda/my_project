@@ -48,7 +48,7 @@ test('GET /api/children/:id/coach', async (t) => {
     const res = await coach(teacherA, childA.id);
     assert.equal(res.status, 200);
     const body = await res.json();
-    assert.deepEqual(Object.keys(body).sort(), ['comparable', 'excluded', 'findings', 'progress', 'status']);
+    assert.deepEqual(Object.keys(body).sort(), ['aidEffect', 'comparable', 'excluded', 'findings', 'paceBase', 'progress', 'status']);
     assert.equal(body.status, 'ok');
     assert.equal(body.comparable, 3);
     assert.equal(body.findings[0].id, 'regressions');
