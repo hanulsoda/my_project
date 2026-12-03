@@ -228,6 +228,7 @@
     'invite.revoke': '초대 취소',
     'reset.create': '비밀번호 재설정 링크 만들기',
     'reset.use': '비밀번호 재설정',
+    'director.field_export': '실측 자료 내려받음',
   };
   const actionLabel = (a) => ACTION_LABEL[a] || a;
 
@@ -305,11 +306,13 @@
   // The summary is guidance only: nothing here says a threshold was or will be changed.
   const FIELD_ADVICE = {
     need_data: ['아직 자료가 부족해요 (관찰을 적은 믿을 만한 측정 10번·아이 3명이 필요해요)', 'muted'],
-    keep: ['지금 기준을 유지해도 돼요', 'ok'],
+    keep: ['지금 자료(관찰 {n}번)로는 기준을 바꿀 이유가 없어요', 'muted'],
     raise: ['기준을 올리는 것을 검토해 주세요 (믿을 만하다고 나온 측정 중 관찰과 다른 것이 10%를 넘어요)', 'warn'],
     lower_check: ['기준을 내릴 수 있는지 실측 자료로 확인해 주세요 (참고용 중 관찰과 맞은 것이 절반을 넘어요)', 'info'],
   };
   const NO_DATA_YET = '아직 없음';
+  const MOSTLY_REFERENCE = 0.8; // need_data with this share of 참고용: point at the setup first
+  const MOSTLY_REFERENCE_HINT = ' 참고용이 대부분이라 자리·조명·거리부터 확인해 주세요.';
   const fnum = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
   const fcount = (v) => (fnum(v) === null ? 0 : v);
   const fpct = (rate) => `${Math.round(rate * 100)}%`;
@@ -323,7 +326,7 @@
     const sessions = fcount(x.sessions);
     const unrate = fnum(x.unreliableRate);
     const ratio = (n, hit, rate, lead, what) => (fcount(n) > 0 && fnum(rate) !== null
-      ? `${lead} ${fcount(n)}번 중 ${what} ${fcount(hit)}번 (${fpct(rate)})` : NO_DATA_YET);
+      ? `${lead} ${fcount(n)}번 중 ${what} ${fcount(hit)}번 (${fpct(rate)})` : `${lead} 중 관찰과 비교한 것: ${NO_DATA_YET}`);
     let checkLine = NO_DATA_YET;
     if (fcount(checks.n) > 0) {
       checkLine = `점검 ${checks.n}번`;
@@ -338,16 +341,22 @@
         const name = i.code === 'unknown' ? '이유 모름 (다시 분석하면 나와요)' : hit || i.code;
         return `${name} ${fcount(i.count)}번`;
       });
-    const [adviceLabel, adviceTone] = Object.hasOwn(FIELD_ADVICE, x.advice) ? FIELD_ADVICE[x.advice] : FIELD_ADVICE.need_data;
+    const advice = Object.hasOwn(FIELD_ADVICE, x.advice) ? x.advice : 'need_data';
+    const [template, adviceTone] = FIELD_ADVICE[advice];
+    let adviceLabel = template.replace('{n}', String(fcount(r1.n)));
+    if (advice === 'need_data' && unrate !== null && unrate >= MOSTLY_REFERENCE) adviceLabel += MOSTLY_REFERENCE_HINT;
+    const unseen = fcount(x.unseenJumps);
     return {
       title: typeof x.bucket === 'string' && /^\d{1,5}×\d{1,5}$/.test(x.bucket) ? `화면 ${x.bucket}` : '화면 크기 모름',
       counts: `측정 ${sessions}번 · 아이 ${fcount(x.children)}명 · 읽기 도움 켠 측정 ${fcount(x.aided)}번`,
-      unreliable: `참고용 ${sessions}번 중 ${unrate === null ? 0 : Math.round(sessions * unrate)}번 (${fpct(unrate === null ? 0 : unrate)})`,
+      unreliable: `측정 ${sessions}번 중 참고용 ${unrate === null ? 0 : Math.round(sessions * unrate)}번 (${fpct(unrate === null ? 0 : unrate)})`,
       issues: issues.join(' · '),
       checks: checkLine,
       observed: `관찰을 적은 측정 ${fcount(x.observed)}번`,
       rule1: ratio(r1.n, r1.disagree, r1.rate, '믿을 만한 측정', '관찰과 다른 것'),
       rule2: ratio(r2.n, r2.agree, r2.rate, '품질 때문에 참고용인 측정', '관찰과 맞은 것'),
+      // Advisory only: the teacher said "없었어요" and the record has jumps (not in the rules).
+      unseenJumps: unseen > 0 ? `선생님은 못 봤지만 기록에는 건너뜀·되돌아감이 있는 측정 ${unseen}번 (판정에 넣지 않아요)` : '',
       adviceLabel,
       adviceTone,
     };

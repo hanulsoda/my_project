@@ -6,7 +6,7 @@ const { disableUser, enableUser } = require('../admin-cli');
 const { audit } = require('../audit');
 const { NOT_FOUND } = require('./children');
 const { toCsv } = require('../csv');
-const { getPassage } = require('../passages');
+const { passageLevel } = require('../passages');
 const { fieldSummary, fieldRows } = require('../validation');
 
 const RESET_TTL_MS = 24 * 60 * 60 * 1000;
@@ -161,7 +161,7 @@ function createAdminRouter({ db, now, config = {} }) {
     startedAt: r.started_at,
     screen: { w: r.screen_w, h: r.screen_h },
     kind: r.kind,
-    level: getPassage(r.passage_id)?.level ?? null,
+    level: passageLevel(r.passage_id),
     aid: r.aid ?? 'none',
     metrics: parse(r.metrics_json),
     calibration: parse(r.calibration_json),

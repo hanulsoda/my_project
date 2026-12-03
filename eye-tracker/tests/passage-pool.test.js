@@ -69,6 +69,18 @@ test('passage store with the pool', async (t) => {
     assert.equal(passages.createPassageStore({ elementary: [] }).poolSize, 0);
   });
 
+  await t.test('passageLevel: a pool passage gives its level, a band-list passage its grade band, unknown null', () => {
+    const p = poolOf('mid3_high1')[0];
+    assert.equal(passages.passageLevel(p.id), 'mid3_high1');
+    assert.equal(passages.passageLevel('el-ref-sparrow'), 'elementary');
+    assert.equal(passages.passageLevel('mid-new-market'), 'middle');
+    assert.equal(passages.passageLevel('high-ref-memory'), 'high');
+    assert.equal(passages.passageLevel('nope'), null);
+    assert.equal(passages.passageLevel(undefined), null);
+    const s = passages.createPassageStore({ middle: [{ id: 'x', kind: 'reference' }], high: [{ id: 'x', kind: 'reference' }] });
+    assert.equal(s.passageLevel('x'), 'middle', 'a passage listed in two bands takes the first');
+  });
+
   await t.test('loading ~1,800 passages stays fast', () => {
     const big = { ...written, pool: Array.from({ length: 1800 }, (_, k) => ({ ...written.pool[k % written.pool.length], id: `ebs-${k + 1}` })) };
     const t0 = process.hrtime.bigint();
@@ -187,6 +199,20 @@ test('pool routes', async (t) => {
     assert.equal(at.total, 0);
     assert.deepEqual(at.items, []);
     assert.equal((await (await sug(teacherA, elem2.id)).json()).level, 'elem_13');
+  });
+
+  await t.test('field-data.csv: every row has a level from the DB rows (pool level, reference passage band)', async () => {
+    assert.equal((await call(srv, 'POST', `/api/children/${high.id}/sessions`, teacherA, upload('high-ref-memory'))).status, 201);
+    const text = (await (await call(srv, 'GET', '/api/admin/field-data.csv', director)).text()).replace(/^\uFEFF/, '');
+    const [head, ...lines] = text.trim().split('\r\n').map((l) => l.split(','));
+    const kind = head.indexOf('kind');
+    const level = head.indexOf('level');
+    const total = srv.db.prepare('SELECT COUNT(*) AS n FROM read_sessions').get().n;
+    assert.equal(lines.length, total);
+    const pairs = new Set(lines.map((l) => `${l[kind]}:${l[level]}`));
+    assert.ok(pairs.has('reference:high'), [...pairs].join(' '));
+    assert.ok(pairs.has('new:elem_45'), [...pairs].join(' '));
+    assert.ok(lines.every((l) => l[level] !== ''), 'no blank level');
   });
 
   await t.test('ownership: another teacher gets 404, the director sees every child', async () => {

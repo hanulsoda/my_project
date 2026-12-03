@@ -28,32 +28,40 @@ test('VALIDATION is frozen', () => {
   assert.deepEqual({ ...VALIDATION }, { MIN_OBSERVED: 10, MIN_CHILDREN: 3, RULE1_MAX: 0.10, RULE2_MIN: 0.50, BUCKET_PX: 50, TOP_ISSUES: 3 });
 });
 
-test('agreement: all combinations of completed x jumps x metrics, nulls skipped, both null gives null, missing metric fields skipped', () => {
+test('agreement: full truth table of completed x jumps x metrics (jumps is asymmetric: none vs app-some is not compared)', () => {
   for (const mc of [true, false]) {
     for (const calm of [true, false]) {
       const m = { completed: mc, regressions: calm ? 0 : 2, skippedLines: calm ? 0 : 1 };
       for (const oc of [true, false, null]) {
         for (const oj of ['none', 'some', null]) {
           const o = obs(oc, oj);
-          if (oc === null && oj === null) { assert.equal(agreement(m, o), null); continue; }
-          let same = true;
-          if (oc !== null && oc !== mc) same = false;
-          if (oj === 'none' && !calm) same = false;
-          if (oj === 'some' && calm) same = false;
-          assert.equal(agreement(m, o), same ? 'agree' : 'disagree', JSON.stringify([m, o]));
+          // which comparisons remain, and does any differ
+          const parts = [];
+          if (oc !== null) parts.push(oc === mc);
+          if (oj === 'some') parts.push(!calm); // 'some' vs app none -> disagree; vs app some -> agree
+          if (oj === 'none' && calm) parts.push(true); // 'none' vs app none -> agree; vs app some -> not comparable
+          const want = parts.length === 0 ? null : parts.every(Boolean) ? 'agree' : 'disagree';
+          assert.equal(agreement(m, o), want, JSON.stringify([m, o]));
         }
       }
     }
   }
-  // regressions 0 but skipped > 0 is "some"
-  assert.equal(agreement({ regressions: 0, skippedLines: 1 }, obs(null, 'none')), 'disagree');
-  assert.equal(agreement({ regressions: 0, skippedLines: 1 }, obs(null, 'some')), 'agree');
+  // the asymmetric cases spelled out
+  assert.equal(agreement({ regressions: 0, skippedLines: 0 }, obs(null, 'some')), 'disagree');
   assert.equal(agreement({ regressions: 1, skippedLines: 0 }, obs(null, 'some')), 'agree');
+  assert.equal(agreement({ regressions: 0, skippedLines: 1 }, obs(null, 'some')), 'agree');
+  assert.equal(agreement({ regressions: 0, skippedLines: 0 }, obs(null, 'none')), 'agree');
+  assert.equal(agreement({ regressions: 0, skippedLines: 1 }, obs(null, 'none')), null, 'nothing else to compare');
+  assert.equal(agreement({ regressions: 2, skippedLines: 0 }, obs(null, 'none')), null);
+  assert.equal(agreement({ completed: true, regressions: 2, skippedLines: 0 }, obs(true, 'none')), 'agree', 'completed still decides');
+  assert.equal(agreement({ completed: true, regressions: 2, skippedLines: 0 }, obs(false, 'none')), 'disagree');
   assert.equal(agreement(null, null), null);
   assert.equal(agreement({ completed: true }, undefined), null);
   assert.equal(agreement({ completed: true }, {}), null);
-  // missing metric fields: that comparison is skipped
+  // missing metric fields: that comparison is skipped; one of regressions/skippedLines decides alone
   assert.equal(agreement({ regressions: 0, skippedLines: 0 }, obs(false, 'none')), 'agree');
+  assert.equal(agreement({ regressions: 0 }, obs(null, 'some')), 'disagree');
+  assert.equal(agreement({ skippedLines: 3 }, obs(null, 'none')), null);
   assert.equal(agreement({ completed: true }, obs(true, 'some')), 'agree');
   assert.equal(agreement({ completed: true }, obs(false, 'some')), 'disagree');
   assert.equal(agreement({}, obs(true, 'none')), null);
@@ -197,8 +205,97 @@ test('advice need_data wins over lower_check', () => {
 });
 
 test('agreement uses raw stored metrics: a reliable session with raw figures', () => {
-  const g = fieldSummary([mk({ observation: obs(true, 'none'), metrics: { regressions: 3 } })]).groups[0];
+  const g = fieldSummary([mk({ observation: obs(true, 'some'), metrics: { regressions: 0, skippedLines: 0 } })]).groups[0];
   assert.deepEqual(g.rule1, { n: 1, disagree: 1, rate: 1 });
+  const h = fieldSummary([mk({ observation: obs(true, null), metrics: { completed: false } })]).groups[0];
+  assert.deepEqual(h.rule1, { n: 1, disagree: 1, rate: 1 });
+});
+
+// ---- F1: jumps drive the rules ---------------------------------------------------------------
+test('rule 1 from jumps: teacher saw jumps the app did not find -> disagree -> raise', () => {
+  const rows = Array.from({ length: 10 }, (_, i) => mk({
+    childId: (i % 3) + 1, observation: obs(null, i < 2 ? 'some' : 'none'),
+  }));
+  const g = fieldSummary(rows).groups[0];
+  assert.deepEqual(g.rule1, { n: 10, disagree: 2, rate: 0.2 });
+  assert.equal(g.advice, 'raise');
+  assert.equal(g.unseenJumps, 0);
+});
+
+test('rule 1 probe: teacher said 없었어요 on all 10, the app found a regression in two -> 0 disagreements, unseenJumps 2, not raise', () => {
+  const rows = Array.from({ length: 10 }, (_, i) => mk({
+    childId: (i % 3) + 1, observation: obs(true, 'none'), metrics: i < 2 ? { regressions: 1 } : {},
+  }));
+  const g = fieldSummary(rows).groups[0];
+  assert.deepEqual(g.rule1, { n: 10, disagree: 0, rate: 0 }, 'completed still compared on all ten');
+  assert.equal(g.unseenJumps, 2);
+  assert.equal(g.advice, 'keep');
+  // with no completed answer the two are not comparable at all
+  const jumpsOnly = Array.from({ length: 10 }, (_, i) => mk({
+    childId: (i % 3) + 1, observation: obs(null, 'none'), metrics: i < 2 ? { regressions: 1 } : {},
+  }));
+  const j = fieldSummary(jumpsOnly).groups[0];
+  assert.deepEqual(j.rule1, { n: 8, disagree: 0, rate: 0 });
+  assert.equal(j.unseenJumps, 2);
+  assert.equal(j.advice, 'need_data');
+  assert.equal(j.observed, 8);
+});
+
+test('unseenJumps counts only reliable line-level sessions with jumps none vs app some', () => {
+  const rows = [
+    mk({ observation: obs(null, 'none'), metrics: { skippedLines: 2 } }),
+    mk({ observation: obs(null, 'some'), metrics: { regressions: 1 } }),
+    mk({ observation: obs(null, 'none') }),
+    mk({ observation: null, metrics: { regressions: 4 } }),
+    unreliable(['quality'], { observation: obs(null, 'none'), metrics: { regressions: 3 } }),
+  ];
+  assert.equal(fieldSummary(rows).groups[0].unseenJumps, 1);
+  assert.equal(fieldSummary([mk()]).groups[0].unseenJumps, 0);
+});
+
+test('rule 2 from jumps: quality-only sessions where teacher saw jumps the app also found agree -> lower_check', () => {
+  const q = Array.from({ length: 10 }, (_, i) => unreliable(['quality'], {
+    childId: 20 + (i % 3), observation: obs(null, 'some'), metrics: { regressions: i < 6 ? 1 : 0, skippedLines: 0 },
+  }));
+  const g = fieldSummary([...rule1Rows(10, 0), ...q]).groups[0];
+  assert.deepEqual(g.rule2, { n: 10, agree: 6, rate: 0.6 });
+  assert.equal(g.advice, 'lower_check');
+  // 'none' vs app some on quality sessions is not comparable: those leave rule 2
+  const q2 = Array.from({ length: 10 }, (_, i) => unreliable(['quality'], {
+    childId: 20 + (i % 3), observation: obs(null, 'none'), metrics: { regressions: i < 6 ? 1 : 0, skippedLines: 0 },
+  }));
+  const h = fieldSummary([...rule1Rows(10, 0), ...q2]).groups[0];
+  assert.deepEqual(h.rule2, { n: 4, agree: 4, rate: 1 });
+  assert.equal(h.advice, 'keep');
+});
+
+// ---- F10: lower_check needs 3 children among its rule-2 sessions --------------------------------
+test('lower_check needs rule-2 sessions from at least 3 children', () => {
+  const base = rule1Rows(10, 0);
+  const from = (kids) => Array.from({ length: 10 }, (_, i) => unreliable(['quality'], {
+    childId: 50 + (i % kids), observation: obs(true, null),
+  }));
+  assert.equal(adviceOf([...base, ...from(2)]), 'keep');
+  assert.equal(adviceOf([...base, ...from(3)]), 'lower_check');
+});
+
+// ---- two buckets do not leak into each other -------------------------------------------------
+test('fieldSummary: observations in bucket A do not change bucket B', () => {
+  const at = (rows, w, h) => rows.map((r) => ({ ...r, screen: { w, h } }));
+  const a = at(rule1Rows(10, 3), 1280, 800); // raise
+  const b = at(rule1Rows(10, 0), 390, 844); // keep
+  const bAlone = fieldSummary(b).groups[0];
+  const both = fieldSummary([...a, ...b]).groups;
+  const gb = both.find((g) => g.bucket === '400×850');
+  const ga = both.find((g) => g.bucket === '1300×800');
+  assert.deepEqual(gb.rule1, bAlone.rule1);
+  assert.deepEqual(gb.rule2, bAlone.rule2);
+  assert.equal(gb.advice, 'keep');
+  assert.deepEqual(ga.rule1, { n: 10, disagree: 3, rate: 0.3 });
+  assert.equal(ga.advice, 'raise');
+  const q = at(quality(10, 10), 1280, 800);
+  const again = fieldSummary([...a, ...b, ...q]).groups.find((g) => g.bucket === '400×850');
+  assert.deepEqual(again, gb, 'rule-2 sessions in A leave B alone');
 });
 
 test('groups are sorted by sessions desc, ties by bucket', () => {
@@ -286,6 +383,18 @@ test('fieldRows: exact column set from the spec, no identifying keys, child_no i
   assert.equal(legacy.level, ''); assert.equal(legacy.reliable, ''); assert.equal(legacy.quality, '');
   assert.equal(legacy.lines_total, ''); assert.equal(legacy.completed, ''); assert.equal(legacy.wpm, 70);
   assert.equal(legacy.issues, ''); assert.equal(legacy.agreement, '');
+});
+
+test('fieldRows: agreement is blank for non-line rows even when the observation could be compared', () => {
+  const legacy = { childId: 1, startedAt: 1, screen: { w: 800, h: 600 }, metrics: { completed: true, regressions: 0, skippedLines: 0, wpm: 70 }, observation: obs(true, 'none') };
+  const noReliable = mk({ observation: obs(false, null) }); delete noReliable.metrics.reliable;
+  const word = mk({ observation: obs(false, null), metrics: { detail: 'word' } });
+  const out = fieldRows([legacy, noReliable, word], seeded(3));
+  for (const r of out) {
+    assert.equal(r.agreement, '', JSON.stringify(r));
+    assert.ok(r.obs_completed !== '', 'the raw observation column is kept');
+  }
+  assert.equal(fieldRows([mk({ observation: obs(false, null) })])[0].agreement, 'disagree');
 });
 
 test('fieldRows: agreement column is disagree for a mismatch, and empty input / odd rows do not throw', () => {

@@ -10,7 +10,7 @@
     sessionState, sessionStats, latestSummary, groupChips, filterChildren, paginate, pageCaption,
     shareStatus, maskToken, accountLabel, ROLE_LABEL, actionLabel, ACTION_LABEL, filterAudit, fmtKst,
     summaryTiles, lastMeasuredAt, fmtWeekStart, agoLabel, isStale, trendPlot, auditFilterSummary, trendSize, PHONE_MAX_W, screenSize,
-    calibrationSummary, CALIB, coachView, withAid, fieldView, ISSUE_TEXT, issueText, buildObservationControl,
+    calibrationSummary, CALIB, coachView, withAid, fieldView, ISSUE_TEXT, issueText, buildObservationControl, canObserve,
   } = window.ReadingApp;
   const { createSessionsStore, trackLastMeasured } = window.ReadingApp.sessionsStore;
   const $ = (id) => document.getElementById(id);
@@ -484,10 +484,14 @@
     return h('p', { class: 't-reason', hidden: !t }, t ? `${t.reason} — ${t.tip}` : '');
   }
 
-  // 선생님이 본 것: two toggle groups; each press saves both values at once (issue-text.js).
+  // 선생님이 본 것: two toggle groups; each press saves both values at once (issue-text.js). Only on
+  // line-level records (the ones the director's summary compares); a legacy card gets an empty,
+  // hidden row so "다시 분석" can put the control in its place. A 401 is an ordinary failure here
+  // (the buttons revert and the message shows), never a jump to the login page.
   function observationRow(s) {
+    if (!canObserve(s.metrics)) return h('div', { class: 't-obs-row', hidden: true });
     return h('div', { class: 't-obs-row' }, buildObservationControl(s.observation, async (values) => {
-      const res = await api.patch(`/api/sessions/${s.id}`, { observation: values });
+      const res = await api.patch(`/api/sessions/${s.id}`, { observation: values }, { noRedirect: true });
       s.observation = res.observation;
       return res.observation;
     }));
@@ -497,6 +501,7 @@
     const ctx = detailCtx;
     let body = sessionBody(s.metrics);
     let reason = reasonLine(s);
+    let obsRow = observationRow(s);
     let badges = recordTags(s);
     const redo = btn('', '다시 분석', { title: '저장된 시선 기록을 지금의 분석 방법으로 다시 계산해요' });
     const report = btn('is-soft', '보고서 링크');
@@ -528,6 +533,9 @@
         const freshReason = reasonLine(s);
         reason.replaceWith(freshReason);
         reason = freshReason;
+        const freshObs = observationRow(s);
+        obsRow.replaceWith(freshObs);
+        obsRow = freshObs;
         redo.disabled = false;
       }
     });
@@ -540,7 +548,7 @@
         h('div', { class: 't-record-actions' }, redo, report)),
       body,
       reason,
-      observationRow(s),
+      obsRow,
       calibRow(s, ctx),
       noteRow(s));
   }
@@ -1067,7 +1075,8 @@
       cell('f-unrel', '참고용', g.unreliable),
       cell('f-issues', '많은 이유', g.issues || '없음'),
       cell('f-checks', '보정 점검', g.checks),
-      cell('f-obs', '선생님 관찰', h('span', {}, g.observed), h('span', {}, g.rule1), h('span', {}, g.rule2)),
+      cell('f-obs', '선생님 관찰', h('span', {}, g.observed), h('span', {}, g.rule1), h('span', {}, g.rule2),
+        g.unseenJumps ? h('span', { class: 'f-unseen' }, g.unseenJumps) : null),
       cell('f-advice', '안내', h('span', { class: `cd-tag t-advice${{ ok: ' is-ok', warn: ' is-warn', info: ' is-info' }[g.adviceTone] || ''}` }, g.adviceLabel)))));
   }
 

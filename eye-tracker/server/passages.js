@@ -75,6 +75,13 @@ function createPassageStore(data) {
     poolIds(level) {
       return isLevel(level) ? poolByLevel.get(level).map((e) => e.passage.id) : [];
     },
+    // The reading level of a passage for reports: a pool passage's level (elem_13 ...), otherwise
+    // the grade band its list belongs to (reference and sample passages); unknown id -> null.
+    passageLevel(id) {
+      const e = typeof id === 'string' ? byId.get(id) : undefined;
+      if (!e) return null;
+      return e.pool ? e.passage.level : e.bands[0] ?? null;
+    },
     poolMeta(id) {
       const e = typeof id === 'string' ? byId.get(id) : undefined;
       return e && e.pool ? meta(e.passage) : null;
@@ -98,6 +105,7 @@ module.exports = {
   inBand: store.inBand,
   poolIds: store.poolIds,
   poolMeta: store.poolMeta,
+  passageLevel: store.passageLevel,
   levelsOf: store.levelsOf,
   poolSize: store.poolSize,
   createPassageStore,

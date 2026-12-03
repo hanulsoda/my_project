@@ -206,6 +206,7 @@
 .t-obs-row .obs-btn[aria-pressed="true"] { background: #e8f0fe; border-color: #2563eb; color: #1d4ed8; font-weight: 700; }
 .t-obs-row .obs-msg { margin: 0; font-size: 13px; color: #b91c1c; }
 .t-obs-row .obs-msg:empty { display: none; }
+.t-obs-row[hidden], .t-obs-row .obs-hint[hidden] { display: none; }
 .t-calib-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: 13.5px; color: var(--cd-ink-2); }
 .t-calib-old { font-size: 12.5px; color: var(--cd-ink-4); }
 .t-calib-reuse { margin-left: auto; }
@@ -300,6 +301,7 @@
 .t-field-table td, .t-field-table tbody th { vertical-align: top; }
 .t-field-table tbody th { white-space: nowrap; font-weight: 700; color: var(--cd-ink); }
 .t-field-table .f-counts, .t-field-table .f-obs span { display: block; font-weight: 400; font-size: 13.5px; color: var(--cd-ink-2); }
+.t-field-table .f-obs .f-unseen { font-size: 12.5px; color: var(--cd-ink-4); }
 .t-field-table .f-title .f-counts { white-space: normal; margin-top: 4px; }
 .t-field-table .t-advice { display: block; white-space: normal; border-radius: 12px; padding: 6px 12px; line-height: 1.5; }
 

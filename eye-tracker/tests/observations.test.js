@@ -169,6 +169,34 @@ test('observations and the director field routes', async (t) => {
     assert.ok(body.groups[0].observed >= 1);
   });
 
+  await t.test('field-summary gives a concrete rule-1 count, unseenJumps and advice from DB rows', async () => {
+    const kids = [];
+    for (const code of ['FS1', 'FS2', 'FS3']) kids.push(await mk(teacherA, { code, initials: 'FS' }));
+    const ins = srv.db.prepare(`INSERT INTO read_sessions (child_id, passage_id, kind, started_at, screen_w, screen_h, words_json, samples_json, metrics_json, observation_json)
+      VALUES (?, 'el-ref-sparrow', 'reference', ?, 1000, 600, '[]', '[]', ?, ?)`);
+    const line = (over) => JSON.stringify({ detail: 'line', reliable: true, issues: [], completed: true, regressions: 0, skippedLines: 0, ...over });
+    for (let i = 0; i < 12; i++) {
+      // 0-1: teacher saw the child stop early, the app says completed -> disagree
+      // 2: teacher saw no jumps, the app found one -> not compared for jumps, counted as unseen
+      // 3: teacher saw jumps, the app found none -> disagree
+      // 10-11: no observation
+      const obsv = i < 2 ? { completed: false, jumps: null } : i === 2 ? { completed: true, jumps: 'none' }
+        : i === 3 ? { completed: null, jumps: 'some' } : i < 10 ? { completed: true, jumps: 'none' } : null;
+      ins.run(kids[i % 3].id, 1000 + i, line(i === 2 ? { regressions: 1 } : {}), obsv ? JSON.stringify({ ...obsv, at: 1 }) : null);
+    }
+    const body = await (await call(srv, 'GET', '/api/admin/field-summary', director)).json();
+    const g = body.groups.find((x) => x.bucket === '1000×600');
+    assert.ok(g, body.groups.map((x) => x.bucket).join(' '));
+    assert.equal(g.sessions, 12);
+    assert.equal(g.children, 3);
+    assert.equal(g.observed, 10);
+    assert.deepEqual(g.rule1, { n: 10, disagree: 3, rate: 0.3 });
+    assert.equal(g.unseenJumps, 1);
+    assert.equal(g.advice, 'raise');
+    // the other bucket is not touched by these rows
+    assert.ok(body.groups.find((x) => x.bucket === '1300×700').advice === 'need_data');
+  });
+
   await t.test('field-data.csv has exactly the spec header, one row per session, no identifying value anywhere, and writes an audit row', async () => {
     await patch(teacherA, sid, { note: 'PRIVATENOTE-xyz', observation: { completed: true, jumps: 'none' } });
     const before = audits('director.field_export').length;
@@ -187,6 +215,9 @@ test('observations and the director field routes', async (t) => {
     for (const secret of ['SECRETCODE', 'QZ', '0987654', 'PRIVATENOTE', 'el-ref-sparrow', 'el-new-snail', ...ids]) {
       assert.ok(!text.includes(secret), `leaked ${secret}`);
     }
+    // level from the real rows: every session here read an elementary band passage (reference or band sample)
+    const levelAt = lines[0].split(',').indexOf('level');
+    assert.ok(lines.slice(1).every((l) => l.split(',')[levelAt] === 'elementary'), lines.slice(1).map((l) => l.split(',')[levelAt]).join(' '));
     const rows = audits('director.field_export');
     assert.equal(rows.length, before + 1);
     assert.equal(rows.at(-1).target, 'field-data');

@@ -414,27 +414,45 @@ test('wiring smoke check: onStart bounds the coach wait with PACE.COACH_WAIT_MS 
 });
 
 // ---- 선생님이 본 것 / 참고용 이유 (wiring smoke checks; the logic is unit-tested in issue-text.test.js) ----
-test('smoke: children.js sends {observation} via PATCH and reverts on failure', () => {
+test('smoke: children.js sends {observation} via PATCH (no login redirect), only on line-level cards, re-made after 다시 분석', () => {
   const js = read('js/children.js');
-  assert.match(js, /buildObservationControl\(s\.observation, async \(values\) => \{[\s\S]*api\.patch\(`\/api\/sessions\/\$\{s\.id\}`, \{ observation: values \}\)/);
+  assert.match(js, /buildObservationControl\(s\.observation, async \(values\) => \{[\s\S]*api\.patch\(`\/api\/sessions\/\$\{s\.id\}`, \{ observation: values \}, \{ noRedirect: true \}\)/);
   assert.match(js, /s\.observation = res\.observation/);
   assert.match(js, /issueText\(s\.metrics && s\.metrics\.issues\)/);
   assert.match(js, /sessionState\(s\.metrics\) === 'reference'/, 'the reason line is for 참고용 cards only');
+  const row = fnBody(js, 'function observationRow(s)');
+  assert.match(row, /if \(!canObserve\(s\.metrics\)\) return h\('div', \{ class: 't-obs-row', hidden: true \}\)/, 'legacy cards get an empty, hidden placeholder');
+  const card = fnBody(js, 'function sessionRow(s, onReanalyzed)');
+  assert.match(card, /let obsRow = observationRow\(s\);/);
+  assert.match(card, /const freshObs = observationRow\(s\);\s*obsRow\.replaceWith\(freshObs\);\s*obsRow = freshObs;/, 're-made after 다시 분석');
   const src = read('js/issue-text.js');
-  assert.match(src, /observationSaved\(state, false\)/, 'failure goes back to the saved values');
+  const dom = fnBody(src, 'function buildObservationControl(');
+  assert.match(dom, /createObservationController\(/, 'the DOM builder drives the reducer through the controller');
+  assert.match(dom, /ctl\.press\(g\.key, value\)/);
+  assert.doesNotMatch(dom, /await|save\(/, 'no save logic in the DOM builder');
   assert.doesNotMatch(src, /innerHTML/);
   assert.match(read('children.html'), /\/js\/issue-text\.js[\s\S]*\/js\/children\.js/);
 });
 
-test('smoke: read.html finish screen observation block is teacher-only', () => {
+test('smoke: read.html finish screen observation block is teacher-only; PATCH has no login redirect; a 401 gets the record-card hint', () => {
   const html = read('read.html');
   const finish = html.slice(html.indexOf('id="s-finish"'), html.indexOf('id="passage-wrap"'));
   assert.match(finish, /<div id="finish-obs" class="finish-obs teacher-only" hidden><\/div>/);
   assert.ok(html.indexOf('/js/issue-text.js') > html.indexOf('/js/dom.js') && html.indexOf('/js/issue-text.js') < html.indexOf('/js/read.js'));
   const js = read('js/read.js');
   assert.match(js, /isStaffRole\(document\.documentElement\.dataset\.role\)[\s\S]*!res \|\| !res\.id/);
-  assert.match(js, /buildObservationControl\(null, async \(values\) => \(await api\.patch\(`\/api\/sessions\/\$\{res\.id\}`, \{ observation: values \}\)\)\.observation\)/);
+  const fin = fnBody(js, 'function showFinishObservation(res)');
+  assert.match(fin, /buildObservationControl\(null, async \(values\) => \(await api\.patch\(`\/api\/sessions\/\$\{res\.id\}`, \{ observation: values \}, \{ noRedirect: true \}\)\)\.observation, \{ failHint: finishFailHint \}\)/);
+  assert.match(js, /const finishFailHint = \(err\) => \(err && err\.status === 401 \? '로그인이 끝났으면 아이 기록 카드에서 적을 수 있어요\.' : ''\);/);
   assert.match(read('css/read.css'), /\.obs-btn \{[^}]*min-height: 44px/);
+});
+
+test('smoke: the finish screen shows before the staff add-on, and a throw in the add-on only hides it', () => {
+  const up = fnBody(readJs(), 'async function upload()');
+  const shown = up.indexOf("show('s-finish')");
+  const addOn = up.indexOf('showFinishObservation(res)');
+  assert.ok(shown > 0 && addOn > shown, 'show first, add-on after');
+  assert.match(up, /try \{\s*showFinishObservation\(res\);\s*\} catch \(err\) \{\s*const box = \$\('finish-obs'\);\s*if \(box\) box\.hidden = true;\s*console\.warn\('\[Observation\] /);
 });
 
 test('smoke: read.js never shows metrics on the finish screen', () => {

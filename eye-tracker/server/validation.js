@@ -10,6 +10,10 @@
 // - Only line-level sessions (`detail === 'line'` with a boolean `reliable`) enter a group; the rest
 //   are only counted as `legacy`.
 // - Rule 2 looks only at reference-only sessions whose reason is exactly `['quality']`.
+// - Jumps are compared ASYMMETRICALLY: a teacher beside a silently reading child cannot see a
+//   one-line look-back, so "없었어요" means "I noticed nothing". Observation 'some' is compared
+//   both ways; 'none' only agrees with an app that found none, and 'none' against an app that found
+//   some is not compared (counted per group as `unseenJumps`, advisory only).
 // - Inputs are never mutated and odd or missing fields never throw.
 
 const VALIDATION = Object.freeze({
@@ -41,8 +45,15 @@ function isLineSession(metrics) {
 }
 
 // 'agree' | 'disagree' | null. Only the non-null observation values are compared, and a comparison
-// whose metric is missing is skipped. For jumps, a missing one of regressions/skippedLines is left
-// out and the other decides; with neither there is nothing to compare.
+// whose metric is missing is skipped. `completed` is symmetric. Jumps (app "some" = regressions > 0
+// or skippedLines > 0; a missing one of the two is left out and the other decides):
+//   'some' vs app none -> disagree; 'some' vs app some -> agree; 'none' vs app none -> agree;
+//   'none' vs app some -> not compared (see unseenJumps). Nothing compared -> null.
+function appJumps(metrics) {
+  const parts = [num(metrics.regressions), num(metrics.skippedLines)].filter((v) => v !== null);
+  return parts.length ? parts.some((v) => v !== 0) : null; // true = some, false = none, null = unknown
+}
+
 function agreement(metrics, observation) {
   if (!isObj(metrics) || !isObj(observation)) return null;
   let compared = 0;
@@ -51,17 +62,20 @@ function agreement(metrics, observation) {
     compared += 1;
     if (observation.completed !== metrics.completed) differs = true;
   }
-  if (observation.jumps === 'none' || observation.jumps === 'some') {
-    const parts = [num(metrics.regressions), num(metrics.skippedLines)].filter((v) => v !== null);
-    if (parts.length) {
-      compared += 1;
-      const calm = parts.every((v) => v === 0);
-      if ((observation.jumps === 'none') !== calm) differs = true;
-    }
+  const app = appJumps(metrics);
+  if (app !== null && observation.jumps === 'some') {
+    compared += 1;
+    if (!app) differs = true;
+  } else if (app === false && observation.jumps === 'none') {
+    compared += 1;
   }
   if (!compared) return null;
   return differs ? 'disagree' : 'agree';
 }
+
+// The teacher said 'none' and the app found some: not a disagreement, only counted.
+const unseenJump = (metrics, observation) => isObj(metrics) && isObj(observation)
+  && observation.jumps === 'none' && appJumps(metrics) === true;
 
 function screenBucket(screen) {
   const w = isObj(screen) ? num(screen.w) : null;
@@ -75,11 +89,11 @@ const metricsOf = (row) => (isObj(row) && isObj(row.metrics) ? row.metrics : nul
 const agreementOf = (row) => agreement(metricsOf(row), isObj(row) ? row.observation : null);
 const issuesOf = (m) => (Array.isArray(m.issues) ? m.issues.filter((c) => typeof c === 'string' && c) : []);
 
-function advice(rule1, rule2, rule1Children) {
+function advice(rule1, rule2, rule1Children, rule2Children) {
   const V = VALIDATION;
   if (rule1.n < V.MIN_OBSERVED || rule1Children < V.MIN_CHILDREN) return 'need_data';
   if (rule1.rate > V.RULE1_MAX) return 'raise';
-  if (rule2.n >= V.MIN_OBSERVED && rule2.rate > V.RULE2_MIN) return 'lower_check';
+  if (rule2.n >= V.MIN_OBSERVED && rule2Children >= V.MIN_CHILDREN && rule2.rate > V.RULE2_MIN) return 'lower_check';
   return 'keep';
 }
 
@@ -88,8 +102,9 @@ function buildGroup(bucket, sessions) {
   const issueCounts = new Map();
   const vErr = [];
   let unreliable = 0; let aided = 0; let checks = 0; let passed = 0; let observed = 0;
-  let r1n = 0; let r1bad = 0; let r2n = 0; let r2agree = 0;
+  let r1n = 0; let r1bad = 0; let r2n = 0; let r2agree = 0; let unseenJumps = 0;
   const r1Children = new Set();
+  const r2Children = new Set();
   for (const row of sessions) {
     const m = row.metrics;
     children.add(row.childId);
@@ -104,13 +119,16 @@ function buildGroup(bucket, sessions) {
     if (ag !== null) observed += 1;
     if (m.reliable) {
       if (ag !== null) { r1n += 1; r1Children.add(row.childId); if (ag === 'disagree') r1bad += 1; }
+      if (unseenJump(m, row.observation)) unseenJumps += 1;
       continue;
     }
     unreliable += 1;
     const codes = [...new Set(issuesOf(m))];
     for (const c of codes.length ? codes : ['unknown']) issueCounts.set(c, (issueCounts.get(c) || 0) + 1);
     const raw = Array.isArray(m.issues) ? m.issues : [];
-    if (ag !== null && raw.length === 1 && raw[0] === 'quality') { r2n += 1; if (ag === 'agree') r2agree += 1; }
+    if (ag !== null && raw.length === 1 && raw[0] === 'quality') {
+      r2n += 1; r2Children.add(row.childId); if (ag === 'agree') r2agree += 1;
+    }
   }
   const topIssues = [...issueCounts].map(([code, count]) => ({ code, count }))
     .sort((a, b) => b.count - a.count || (a.code < b.code ? -1 : a.code > b.code ? 1 : 0))
@@ -128,7 +146,8 @@ function buildGroup(bucket, sessions) {
     observed,
     rule1,
     rule2,
-    advice: advice(rule1, rule2, r1Children.size),
+    unseenJumps,
+    advice: advice(rule1, rule2, r1Children.size, r2Children.size),
   };
 }
 
@@ -210,7 +229,7 @@ function rowOut(row, childNo) {
     posture_face_w: cell(posture.faceW),
     obs_completed: typeof obsv.completed === 'boolean' ? cell(obsv.completed) : '',
     obs_jumps: obsv.jumps === 'none' || obsv.jumps === 'some' ? obsv.jumps : '',
-    agreement: agreementOf(r) || '',
+    agreement: isLineSession(m) ? agreementOf(r) || '' : '',
   };
 }
 

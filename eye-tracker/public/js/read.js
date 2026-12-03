@@ -542,16 +542,26 @@
     }
     payload = null;
     stopCamera();
-    showFinishObservation(res);
     show('s-finish'); // deliberately no scores for the child
+    // The staff add-on comes after the screen is shown: a throw in it must never strand the
+    // child on "보내는 중" after a successful upload.
+    try {
+      showFinishObservation(res);
+    } catch (err) {
+      const box = $('finish-obs');
+      if (box) box.hidden = true;
+      console.warn('[Observation] the finish-screen observation could not be shown', err);
+    }
   }
 
   // Staff only: the two "선생님이 본 것" groups, once the upload gave the new session's id.
-  // Nothing from the response except the id is read here.
+  // Nothing from the response except the id is read here. The PATCH never redirects to the login
+  // page (a 401 is an ordinary failure: the buttons revert, the message and this hint show).
+  const finishFailHint = (err) => (err && err.status === 401 ? '로그인이 끝났으면 아이 기록 카드에서 적을 수 있어요.' : '');
   function showFinishObservation(res) {
     const box = $('finish-obs');
     if (!box || !isStaffRole(document.documentElement.dataset.role) || !res || !res.id) return;
-    box.replaceChildren(window.ReadingApp.buildObservationControl(null, async (values) => (await api.patch(`/api/sessions/${res.id}`, { observation: values })).observation));
+    box.replaceChildren(window.ReadingApp.buildObservationControl(null, async (values) => (await api.patch(`/api/sessions/${res.id}`, { observation: values }, { noRedirect: true })).observation, { failHint: finishFailHint }));
     box.hidden = false;
   }
 
