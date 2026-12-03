@@ -93,9 +93,8 @@
   const pageCaption = (pg, unit = '명') => (pg.total === 0 ? `0${unit}` : `${pg.total}${unit} 중 ${pg.from}–${pg.to}${unit} 표시`);
 
   // ---- list summary tiles -----------------------------------------------------------------
-  // The list API gives each child's consent date but no measurement dates, so the page reads
-  // every child's session list (GET /api/children/:id/sessions) and passes the newest startedAt
-  // per child here. Days are Korean calendar days; a week starts on Monday 00:00 Korean time.
+  // The list API gives each child's consent date and newest measurement (child.latest: null or
+  // { startedAt, metrics }). Days are Korean calendar days; a week starts on Monday 00:00 Korean time.
   const DAY_MS = 24 * 60 * 60 * 1000;
   const KST_MS = 9 * 60 * 60 * 1000;
   const STALE_DAYS = 30;
@@ -113,11 +112,6 @@
   // Never measured, or the last measurement is more than 30 days old.
   const isStale = (lastAt, now, days = STALE_DAYS) => lastAt === null || lastAt === undefined || daysAgo(lastAt, now) > days;
 
-  function lastMeasuredAt(sessions) {
-    if (!sessions || sessions.length === 0) return null;
-    return sessions.reduce((a, s) => Math.max(a, s.startedAt), -Infinity);
-  }
-
   // "11월 23일(월)부터"
   function fmtWeekStart(ms) {
     const parts = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: TZ, month: 'numeric', day: 'numeric' })
@@ -126,16 +120,14 @@
     return `${parts.month}월 ${parts.day}일(${dow})부터`;
   }
 
-  // lastBy: Map child id -> newest startedAt (null = no session). A child missing from the map is
-  // still loading: the two date-based counts are then null ("…" on screen).
   // Children without a consent date are counted in needConsent only: they cannot be measured yet.
-  function summaryTiles(children, lastBy, now) {
+  function summaryTiles(children, now) {
     const groups = new Set(children.filter((c) => c.group).map((c) => c.group));
     const needConsent = children.filter((c) => !c.consentDate).map((c) => c.id);
-    const known = children.every((c) => lastBy.has(c.id));
+    const lastAt = (c) => (c.latest ? c.latest.startedAt : null);
     const weekStart = weekStartKst(now);
-    const measured = known ? children.filter((c) => { const t = lastBy.get(c.id); return t !== null && t >= weekStart; }).length : null;
-    const stale = known ? children.filter((c) => c.consentDate && isStale(lastBy.get(c.id), now)).map((c) => c.id) : null;
+    const measured = children.filter((c) => lastAt(c) !== null && lastAt(c) >= weekStart).length;
+    const stale = children.filter((c) => c.consentDate && isStale(lastAt(c), now)).map((c) => c.id);
     return {
       total: children.length,
       groups: groups.size,
@@ -446,7 +438,7 @@
   const exported = {
     sessionState, sessionStats, latestSummary, childStats, groupChips, filterChildren, paginate, pageCaption,
     trendStats, shareStatus, maskToken, accountLabel, ROLE_LABEL, actionLabel, ACTION_LABEL, filterAudit, fmtKst, NO_GROUP,
-    weekStartKst, daysAgo, agoLabel, isStale, lastMeasuredAt, fmtWeekStart, summaryTiles, trendPlot, STALE_DAYS,
+    weekStartKst, daysAgo, agoLabel, isStale, fmtWeekStart, summaryTiles, trendPlot, STALE_DAYS,
     auditFilterSummary, trendSize, PHONE_MAX_W, coachView, withAid, fieldView,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = exported;

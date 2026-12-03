@@ -95,12 +95,25 @@ function toChild(row, req) {
   return child;
 }
 
+// The list comes with each child's newest measurement (what the "최근 측정" cell and the summary
+// tiles show), so the page asks once instead of once per child.
+const LIST_SQL = `SELECT c.*, s.started_at AS last_at, s.metrics_json AS last_metrics
+  FROM children c LEFT JOIN read_sessions s
+    ON s.id = (SELECT id FROM read_sessions WHERE child_id = c.id ORDER BY started_at DESC, id DESC LIMIT 1)
+  WHERE (c.teacher_id = ? OR ? = 1)`;
+const LIST_METRICS = ['wpm', 'linesRead', 'totalLines', 'completed', 'reliable', 'detail', 'quality', 'wordsRead'];
+function toListChild(row, req) {
+  const m = row.last_at === null ? null : JSON.parse(row.last_metrics);
+  const latest = m && { startedAt: row.last_at, metrics: Object.fromEntries(LIST_METRICS.filter((k) => k in m).map((k) => [k, m[k]])) };
+  return { ...toChild(row, req), latest };
+}
+
 // Every query is scoped by scopeOf(req): a teacher sees only their own children, the director all.
 // A foreign or unknown id is always the same 404, so ids can't be probed across teachers.
 function createChildrenRouter({ db, now }) {
   const q = {
-    list: db.prepare('SELECT * FROM children WHERE (teacher_id = ? OR ? = 1) ORDER BY id'),
-    listGroup: db.prepare('SELECT * FROM children WHERE (teacher_id = ? OR ? = 1) AND group_name = ? ORDER BY id'),
+    list: db.prepare(`${LIST_SQL} ORDER BY c.id`),
+    listGroup: db.prepare(`${LIST_SQL} AND c.group_name = ? ORDER BY c.id`),
     get: db.prepare('SELECT * FROM children WHERE id = ? AND (teacher_id = ? OR ? = 1)'),
     byId: db.prepare('SELECT * FROM children WHERE id = ?'),
     studentTaken: db.prepare('SELECT 1 FROM children WHERE external_student_id = ? AND id != ?'),
@@ -145,9 +158,9 @@ function createChildrenRouter({ db, now }) {
 
   router.get('/', (req, res) => {
     const { group } = req.query;
-    if (group === undefined) return res.json(q.list.all(...scopeOf(req)).map((r) => toChild(r, req)));
+    if (group === undefined) return res.json(q.list.all(...scopeOf(req)).map((r) => toListChild(r, req)));
     if (typeof group !== 'string') return res.status(400).json({ error: 'group must be a single string' });
-    res.json(q.listGroup.all(...scopeOf(req), group).map((r) => toChild(r, req)));
+    res.json(q.listGroup.all(...scopeOf(req), group).map((r) => toListChild(r, req)));
   });
 
   // Registered before '/:id'. Figures come from the latest PLAIN reference session (a reading-aid

@@ -147,3 +147,35 @@ test('children', async (t) => {
     assert.equal((await call(srv, 'DELETE', `/api/children/${id}`, cookieA)).status, 404);
   });
 });
+
+test('GET /api/children: each child comes with its newest measurement, so the list page asks once', async (t) => {
+  const srv = await startTestServer();
+  t.after(srv.close);
+  const cookie = await srv.loginAs('teacher');
+  const other = await srv.loginAs('teacher');
+  const addChild = async (c, body) => (await (await call(srv, 'POST', '/api/children', c, { ...VALID, ...body })).json()).id;
+  const addSession = (childId, startedAt, metrics) => srv.db.prepare(
+    `INSERT INTO read_sessions (child_id, passage_id, kind, started_at, screen_w, screen_h, words_json, samples_json, metrics_json)
+     VALUES (?, 'p', 'new', ?, 1280, 720, '[]', '[]', ?)`,
+  ).run(childId, startedAt, JSON.stringify(metrics));
+  const shown = { wpm: 90.4, linesRead: 5, totalLines: 6, completed: true, reliable: true, detail: 'line', quality: 0.9, wordsRead: 40 };
+
+  await addChild(cookie, { code: 'N-0' });
+  const two = await addChild(cookie, { code: 'N-2', group: '월요반' });
+  addSession(two, 3000, { ...shown, wpm: 10 });
+  addSession(two, 5000, { ...shown, wpm: 20 });
+  addSession(two, 5000, { ...shown, dwellMsByWord: [1, 2, 3], lineDwellMs: [9], issues: ['x'] }); // same time: the later row wins
+  const legacy = await addChild(cookie, { code: 'N-L' });
+  addSession(legacy, 7000, { wpm: 70.6, detail: 'word', quality: 0.9 });
+  const theirs = await addChild(other, { code: 'O-1' });
+  addSession(theirs, 9000, shown);
+
+  const list = await (await call(srv, 'GET', '/api/children', cookie)).json();
+  assert.deepEqual(list.map((c) => [c.code, c.latest]), [
+    ['N-0', null],
+    ['N-2', { startedAt: 5000, metrics: shown }], // only what the list shows: no per-word or per-line arrays
+    ['N-L', { startedAt: 7000, metrics: { wpm: 70.6, detail: 'word', quality: 0.9 } }],
+  ]);
+  const group = await (await call(srv, 'GET', `/api/children?group=${encodeURIComponent('월요반')}`, cookie)).json();
+  assert.deepEqual(group.map((c) => [c.code, c.latest.startedAt]), [['N-2', 5000]]);
+});

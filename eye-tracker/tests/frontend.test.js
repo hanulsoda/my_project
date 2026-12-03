@@ -480,3 +480,19 @@ test('every page that uses app.css loads the tokens it is written with, first', 
     assert.ok(tokens !== -1 && tokens < html.indexOf('href="/css/app.css"'), `${f} loads tokens.css before app.css`);
   }
 });
+
+test('the child list draws "최근 측정" and the tiles from the list itself: one request, no per-child session store', () => {
+  const src = read('js/children.js');
+  assert.equal(fs.existsSync(path.join(PUBLIC, 'js/sessions-store.js')), false);
+  assert.doesNotMatch(read('children.html'), /sessions-store/);
+  assert.doesNotMatch(src + read('js/teacher-view.js'), /trackLastMeasured|lastMeasuredAt|sessionLists|getSessions|createSessionsStore/);
+  const cell = src.slice(src.indexOf('function recentCell'), src.indexOf('function keyFirst'));
+  assert.doesNotMatch(cell, /skeleton|api\.get/);
+  assert.match(cell, /latestSummary\(child\.latest && \[child\.latest\]\)/);
+  assert.match(src, /summaryTiles\(children, Date\.now\(\)\)/);
+  // the delete warning counts that one child's sessions when it is asked for
+  const del = src.slice(src.indexOf('async function deleteChild'), src.indexOf('function renderChips'));
+  assert.match(del, /api\.get\(`\/api\/children\/\$\{child\.id\}\/sessions`\)/);
+  // every reload is the same single list request
+  assert.doesNotMatch(src, /load\(\{/);
+});
