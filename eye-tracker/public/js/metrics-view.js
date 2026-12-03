@@ -150,7 +150,14 @@
       : '다른 줄보다 특별히 오래 머문 줄은 없었습니다.';
   }
 
-  const exported = { reportDisplay, sessionSummary, reportTiles, glanceSentence, lineMap, longDwellSentence, aidNote };
+  // Printing (report.html): the printable box of an A4 page with the 12.7mm @page margin, in CSS px.
+  // A report taller than one page is shrunk to fit. fitsAt(zoom) lays it out at that zoom and says
+  // whether it is one page (the height of a report that does not fit includes the gap before the next
+  // page, so the zoom is tried, not computed). Below 80% the text would be too small: 1 (two pages).
+  const PRINT_PAGE = { w: 698, h: 1026 };
+  const printFit = (fitsAt) => [1, 0.95, 0.9, 0.85, 0.8].find(fitsAt) || 1;
+
+  const exported = { reportDisplay, sessionSummary, reportTiles, glanceSentence, lineMap, longDwellSentence, aidNote, PRINT_PAGE, printFit };
   if (typeof module !== 'undefined' && module.exports) module.exports = exported;
   if (root) root.ReadingApp = Object.assign(root.ReadingApp || {}, exported);
 })(typeof window !== 'undefined' ? window : undefined);
