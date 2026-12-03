@@ -9,6 +9,7 @@ const os = require('node:os');
 const path = require('node:path');
 const Database = require('better-sqlite3');
 
+// password_resets is no longer written (reset links were removed); rows from older releases are still stripped.
 const STRIPPED_TABLES = ['auth_sessions', 'student_sessions', 'invites', 'password_resets'];
 
 // -> { dir, file, bytes }. The caller removes `dir` when it is done; on failure nothing is left.

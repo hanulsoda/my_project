@@ -85,7 +85,6 @@ test('student session: the route matrix', async (t) => {
     ['GET', '/api/admin/teachers'],
     ['POST', '/api/admin/teachers/1/disable'],
     ['POST', '/api/admin/teachers/1/enable'],
-    ['POST', '/api/admin/teachers/1/reset-link'],
     ['GET', '/api/admin/invites'],
     ['POST', '/api/admin/invites', { email: 'x@example.test' }],
     ['DELETE', '/api/admin/invites/1'],

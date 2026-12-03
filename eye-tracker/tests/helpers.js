@@ -14,7 +14,7 @@ const TEST_PASSWORD = 'correct horse battery';
 let userCounter = 0;
 
 // config: the server's env-derived settings. The harness turns the password-login break-glass ON by
-// default so the password, invite and reset tests keep exercising those flows; SSO tests that need
+// default so the password and invite tests keep exercising those flows; SSO tests that need
 // it off pass { allowPasswordLogin: false }.
 async function startTestServer({ config = {} } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'eye-tracker-test-'));

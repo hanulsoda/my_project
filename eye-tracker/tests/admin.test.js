@@ -2,7 +2,6 @@
 const { startTestServer, TEST_PASSWORD } = require('./helpers');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const crypto = require('node:crypto');
 
 const HOUR = 3600 * 1000;
 const MIN = 60 * 1000;
@@ -16,18 +15,11 @@ function call(srv, method, path, cookie, body) {
   });
 }
 const login = (srv, email, password) => call(srv, 'POST', '/api/login', null, { email, password });
-const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
 const idOf = (srv, email) => srv.db.prepare('SELECT id FROM users WHERE email = ?').get(email).id;
 const emailOf = (srv, cookie) => srv.db.prepare(
   'SELECT u.email FROM users u JOIN auth_sessions s ON s.user_id = u.id WHERE s.token = ?',
 ).get(cookie.slice(4)).email;
 const auditRows = (srv) => srv.db.prepare('SELECT * FROM audit_log ORDER BY id').all();
-
-// Every text/blob cell of every table, so "the token is nowhere in the database" is one assertion.
-function dumpDb(srv) {
-  const tables = srv.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((t) => t.name);
-  return tables.map((t) => JSON.stringify(srv.db.prepare(`SELECT * FROM "${t}"`).all())).join('\n');
-}
 
 test('last_login_at is set on a successful login only', async (t) => {
   const srv = await startTestServer();
@@ -101,7 +93,7 @@ test('disable / enable', async (t) => {
     assert.equal((await call(srv, 'POST', `/api/admin/teachers/${tid}/disable`)).status, 401);
     assert.equal((await call(srv, 'POST', `/api/admin/teachers/${tid}/disable`, teacherCookie)).status, 403);
     for (const id of ['999999', 'abc', '0', '1.5']) {
-      for (const action of ['disable', 'enable', 'reset-link']) {
+      for (const action of ['disable', 'enable']) {
         const res = await call(srv, 'POST', `/api/admin/teachers/${id}/${action}`, adminCookie);
         assert.equal(res.status, 404, `${action} ${id}`);
         assert.equal(await res.text(), NOT_FOUND_BODY);
@@ -163,111 +155,29 @@ test('disable / enable', async (t) => {
   });
 });
 
-test('password reset links', async (t) => {
+// Removed 2026-12: the link opened /reset.html, a page that was never built. A forgotten
+// break-glass password is set with the operator CLI (server/admin-cli.js set-password).
+test('no reset-link or password-reset route, even in break-glass mode', async (t) => {
   const srv = await startTestServer();
   t.after(srv.close);
   const adminCookie = await srv.loginAs('admin');
-  const teacherCookie = await srv.loginAs('teacher');
-  const teacherEmail = emailOf(srv, teacherCookie);
-  const tid = idOf(srv, teacherEmail);
-  const other = await srv.loginAs('teacher');
-  const otherId = idOf(srv, emailOf(srv, other));
-  const reset = (token, password) => call(srv, 'POST', `/api/password-reset/${token}`, null, { password });
-  const makeLink = async (id = tid) => {
-    const res = await call(srv, 'POST', `/api/admin/teachers/${id}/reset-link`, adminCookie);
-    assert.equal(res.status, 201);
-    const body = await res.json();
-    return { ...body, token: new URL(body.url, 'http://x').searchParams.get('token') };
-  };
-
-  await t.test('admin only', async () => {
-    assert.equal((await call(srv, 'POST', `/api/admin/teachers/${tid}/reset-link`)).status, 401);
-    assert.equal((await call(srv, 'POST', `/api/admin/teachers/${tid}/reset-link`, teacherCookie)).status, 403);
-  });
-
-  let first;
-  await t.test('creates a 24 h link; only the sha256 of the token is stored', async () => {
-    srv.clock.advance(1000);
-    first = await makeLink();
-    assert.deepEqual(Object.keys(first).sort(), ['expiresAt', 'token', 'url']);
-    assert.match(first.url, /^\/reset\.html\?token=[A-Za-z0-9_-]{32}$/);
-    assert.equal(first.expiresAt, srv.clock.t + 24 * HOUR);
-    const row = srv.db.prepare('SELECT * FROM password_resets').get();
-    assert.equal(row.token_hash, sha256(first.token));
-    assert.equal(row.user_id, tid);
-    assert.equal(row.expires_at, first.expiresAt);
-    assert.equal(row.used_at, null);
-    assert.ok(!dumpDb(srv).includes(first.token), 'the token itself is nowhere in the database');
-  });
-
-  await t.test('a new link invalidates the earlier unused one (410), and leaves other users alone', async () => {
-    const otherLink = await makeLink(otherId);
-    const second = await makeLink();
-    assert.notEqual(second.token, first.token);
-    assert.equal((await reset(first.token, 'brand-new-password')).status, 410);
-    assert.equal(srv.db.prepare('SELECT COUNT(*) AS n FROM password_resets WHERE used_at IS NULL AND user_id = ?').get(otherId).n, 1);
-    first = second;
-    assert.ok(otherLink.token);
-  });
-
-  await t.test('unknown token 404; a short password 400 and does not burn the link', async () => {
-    const res = await reset('does-not-exist', 'brand-new-password');
-    assert.equal(res.status, 404);
-    assert.equal((await reset(first.token, 'short')).status, 400);
-    assert.equal((await reset(first.token, 'x'.repeat(257))).status, 400);
-    assert.equal((await call(srv, 'POST', `/api/password-reset/${first.token}`, null, {})).status, 400);
-    assert.equal(srv.db.prepare('SELECT used_at FROM password_resets WHERE token_hash = ?').get(sha256(first.token)).used_at, null);
-  });
-
-  await t.test('using it sets the password, ends every login, and the link is then spent (410)', async () => {
-    const res = await reset(first.token, 'brand-new-password');
-    assert.equal(res.status, 200);
-    const text = await res.text();
-    assert.doesNotMatch(text, /pw_hash|scrypt|token|@/);
-    assert.equal((await login(srv, teacherEmail, TEST_PASSWORD)).status, 401, 'old password dead');
-    assert.equal((await login(srv, teacherEmail, 'brand-new-password')).status, 200);
-    assert.equal(srv.db.prepare('SELECT used_at FROM password_resets WHERE token_hash = ?').get(sha256(first.token)).used_at, srv.clock.t);
-    assert.equal((await reset(first.token, 'another-password-1')).status, 410);
-    assert.equal((await call(srv, 'GET', '/api/children', teacherCookie)).status, 401, 'pre-reset cookie killed');
-  });
-
-  await t.test('an expired link is 410 and changes nothing', async () => {
-    const link = await makeLink();
-    srv.clock.advance(24 * HOUR);
-    assert.equal((await reset(link.token, 'brand-new-password-2')).status, 410);
-    assert.equal((await login(srv, teacherEmail, 'brand-new-password')).status, 200, 'password unchanged');
-  });
-
-  await t.test('a link for a missing user id is the shared 404 and creates nothing', async () => {
-    const before = srv.db.prepare('SELECT COUNT(*) AS n FROM password_resets').get().n;
-    const res = await call(srv, 'POST', '/api/admin/teachers/999999/reset-link', adminCookie);
-    assert.equal(res.status, 404);
-    assert.equal(await res.text(), NOT_FOUND_BODY);
-    assert.equal(srv.db.prepare('SELECT COUNT(*) AS n FROM password_resets').get().n, before);
-  });
-
-  await t.test('audit: reset.create and reset.use rows, none containing a token', async () => {
-    const rows = auditRows(srv);
-    assert.ok(rows.some((r) => r.action === 'reset.create' && r.target === `user:${tid}`));
-    const used = rows.find((r) => r.action === 'reset.use');
-    assert.equal(used.target, `user:${tid}`);
-    assert.equal(used.actor_user_id, tid);
-    const tokens = srv.db.prepare('SELECT token_hash FROM password_resets').all();
-    assert.ok(tokens.length > 0);
-    const dump = JSON.stringify(rows);
-    assert.ok(!dump.includes(first.token));
-    for (const r of tokens) assert.ok(!dump.includes(r.token_hash), 'not even the hash');
-  });
+  const tid = idOf(srv, emailOf(srv, await srv.loginAs('teacher')));
+  const made = await call(srv, 'POST', `/api/admin/teachers/${tid}/reset-link`, adminCookie);
+  assert.equal(made.status, 404);
+  assert.doesNotMatch(await made.text(), /reset\.html|token/);
+  assert.equal((await call(srv, 'POST', '/api/password-reset/sometoken', null, { password: 'brand-new-password' })).status, 404);
+  assert.equal((await call(srv, 'GET', '/reset.html')).status, 404);
+  assert.equal(srv.db.prepare('SELECT COUNT(*) AS n FROM password_resets').get().n, 0);
+  assert.equal(srv.db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action LIKE 'reset.%'").get().n, 0);
 });
 
-test('reset and invite endpoints rate-limit repeated bad tokens', async (t) => {
+test('invite acceptance rate-limits repeated bad tokens', async (t) => {
   const srv = await startTestServer();
   t.after(srv.close);
   const adminCookie = await srv.loginAs('admin');
-  const reset = (token) => call(srv, 'POST', `/api/password-reset/${token}`, null, { password: 'brand-new-password' });
   const accept = (token) => call(srv, 'POST', `/api/invites/${token}/accept`, null, { password: 'brand-new-password' });
 
-  for (const [name, hit, bad] of [['reset', reset, 404], ['invite accept', accept, 404]]) {
+  for (const [name, hit, bad] of [['invite accept', accept, 404]]) {
     await t.test(`${name}: 10 failures on one token, then 429 with Retry-After and an error body`, async () => {
       for (let i = 0; i < 10; i++) assert.equal((await hit(`guess-${name.length}`)).status, bad, `failure ${i + 1}`);
       const res = await hit(`guess-${name.length}`);
@@ -282,24 +192,6 @@ test('reset and invite endpoints rate-limit repeated bad tokens', async (t) => {
       assert.equal((await hit(`guess-${name.length}`)).status, 404);
     });
   }
-
-  await t.test('a used link counts as a failure too (410), but a valid token is never locked', async () => {
-    const teacher = await srv.loginAs('teacher');
-    const tid = idOf(srv, emailOf(srv, teacher));
-    const link = await (await call(srv, 'POST', `/api/admin/teachers/${tid}/reset-link`, adminCookie)).json();
-    const token = new URL(link.url, 'http://x').searchParams.get('token');
-    assert.equal((await reset(token)).status, 200);
-    for (let i = 0; i < 9; i++) assert.equal((await reset(token)).status, 410, `spent ${i}`);
-    assert.equal((await reset(token)).status, 410, 'the 10th failure');
-    assert.equal((await reset(token)).status, 429, 'then the spent token is locked');
-    // short passwords on a valid token never accumulate towards the limit
-    const link2 = await (await call(srv, 'POST', `/api/admin/teachers/${tid}/reset-link`, adminCookie)).json();
-    const token2 = new URL(link2.url, 'http://x').searchParams.get('token');
-    for (let i = 0; i < 12; i++) {
-      assert.equal((await call(srv, 'POST', `/api/password-reset/${token2}`, null, { password: 'short' })).status, 400, `short ${i}`);
-    }
-    assert.equal((await reset(token2)).status, 200);
-  });
 
   await t.test('a valid invite is never locked by short passwords, and still accepts', async () => {
     const { token } = await (await call(srv, 'POST', '/api/admin/invites', adminCookie, { email: 'lock@example.test' })).json();
@@ -400,10 +292,7 @@ test('audit log', async (t) => {
   await call(srv, 'DELETE', `/api/admin/invites/${invId}`, adminCookie);
   await call(srv, 'POST', `/api/admin/teachers/${teacherId}/disable`, adminCookie);
   await call(srv, 'POST', `/api/admin/teachers/${teacherId}/enable`, adminCookie);
-  const link = await (await call(srv, 'POST', `/api/admin/teachers/${teacherId}/reset-link`, adminCookie)).json();
-  const resetToken = new URL(link.url, 'http://x').searchParams.get('token');
-  await call(srv, 'POST', `/api/password-reset/${resetToken}`, null, { password: 'brand-new-password' });
-  const teacher2 = await call(srv, 'POST', '/api/login', null, { email: teacherEmail, password: 'brand-new-password' });
+  const teacher2 = await login(srv, teacherEmail, TEST_PASSWORD); // disabling ended the first login
   const cookie = teacher2.headers.getSetCookie()[0].split(';')[0];
   const child = await (await call(srv, 'POST', '/api/children', cookie, { code: 'AUD-1', initials: 'ZZ', gradeBand: 'elementary', consentDate: '2026-03-02' })).json();
   const sessionId = srv.db.prepare(
@@ -424,7 +313,7 @@ test('audit log', async (t) => {
     assert.equal(res.status, 200);
     const rows = await res.json();
     assert.deepEqual(rows.map((r) => r.action), [
-      'child.delete', 'share.revoke', 'share.create', 'reset.use', 'reset.create',
+      'child.delete', 'share.revoke', 'share.create',
       'teacher.enable', 'teacher.disable', 'invite.revoke', 'invite.create',
     ]);
     for (const r of rows) {
@@ -435,7 +324,6 @@ test('audit log', async (t) => {
     assert.equal(byAction['invite.create'].actorUserId, adminId);
     assert.equal(byAction['invite.create'].target, `invite:${invId}`);
     assert.equal(byAction['teacher.disable'].target, `user:${teacherId}`);
-    assert.equal(byAction['reset.use'].actorUserId, teacherId);
     assert.equal(byAction['share.create'].actorUserId, teacherId);
     assert.equal(byAction['share.create'].target, `session:${sessionId}`);
     assert.equal(byAction['share.revoke'].target, `session:${sessionId}`);
@@ -447,7 +335,7 @@ test('audit log', async (t) => {
   await t.test('no token, hash, password or child code/initials anywhere in the log or its response', async () => {
     const text = await (await call(srv, 'GET', '/api/admin/audit', adminCookie)).text();
     const dump = JSON.stringify(auditRows(srv)) + text;
-    for (const secret of [inv.token, resetToken, share.token, 'brand-new-password', 'scrypt$', 'AUD-1', 'ZZ', sha256(resetToken)]) {
+    for (const secret of [inv.token, share.token, TEST_PASSWORD, 'scrypt$', 'AUD-1', 'ZZ']) {
       assert.ok(!dump.includes(secret), `leaked ${secret.slice(0, 6)}`);
     }
   });
@@ -468,78 +356,6 @@ test('audit log', async (t) => {
     const { audit } = require('../server/audit');
     audit(srv.db, () => 5, adminId, 'x.long', 'y', 'd'.repeat(500));
     assert.equal(srv.db.prepare("SELECT detail FROM audit_log WHERE action = 'x.long'").get().detail.length, 200);
-  });
-});
-
-test('reset links: concurrency, disabled accounts, audit linkage, login limiter', async (t) => {
-  const srv = await startTestServer();
-  t.after(srv.close);
-  const adminCookie = await srv.loginAs('admin');
-  const adminId = idOf(srv, emailOf(srv, adminCookie));
-  const mk = async () => {
-    const cookie = await srv.loginAs('teacher');
-    const email = emailOf(srv, cookie);
-    return { cookie, email, id: idOf(srv, email) };
-  };
-  const link = async (id) => {
-    const res = await call(srv, 'POST', `/api/admin/teachers/${id}/reset-link`, adminCookie);
-    assert.equal(res.status, 201);
-    return new URL((await res.json()).url, 'http://x').searchParams.get('token');
-  };
-  const reset = (token, password) => call(srv, 'POST', `/api/password-reset/${token}`, null, { password });
-
-  await t.test('4 simultaneous uses of one valid link: exactly one 200, three 410', async () => {
-    const u = await mk();
-    const token = await link(u.id);
-    const results = await Promise.all([0, 1, 2, 3].map(() => reset(token, 'brand-new-password')));
-    assert.deepEqual(results.map((r) => r.status).sort(), [200, 410, 410, 410]);
-    assert.equal(srv.db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'reset.use'").get().n, 1, 'one audit row, not four');
-    assert.equal((await login(srv, u.email, 'brand-new-password')).status, 200);
-  });
-
-  await t.test('a disabled account gets no link: 409 with a clear message, nothing created; enabling allows it again', async () => {
-    const u = await mk();
-    await call(srv, 'POST', `/api/admin/teachers/${u.id}/disable`, adminCookie);
-    const before = srv.db.prepare('SELECT COUNT(*) AS n FROM password_resets').get().n;
-    const res = await call(srv, 'POST', `/api/admin/teachers/${u.id}/reset-link`, adminCookie);
-    assert.equal(res.status, 409);
-    assert.deepEqual(await res.json(), { error: '비활성화된 계정은 재설정할 수 없어요. 먼저 활성화해 주세요' });
-    assert.equal(srv.db.prepare('SELECT COUNT(*) AS n FROM password_resets').get().n, before);
-    await call(srv, 'POST', `/api/admin/teachers/${u.id}/enable`, adminCookie);
-    assert.equal((await call(srv, 'POST', `/api/admin/teachers/${u.id}/reset-link`, adminCookie)).status, 201);
-  });
-
-  await t.test('a reset never re-enables an account that was disabled after the link was made', async () => {
-    const u = await mk();
-    const token = await link(u.id);
-    await call(srv, 'POST', `/api/admin/teachers/${u.id}/disable`, adminCookie);
-    assert.equal((await reset(token, 'brand-new-password')).status, 200);
-    assert.notEqual(srv.db.prepare('SELECT disabled_at FROM users WHERE id = ?').get(u.id).disabled_at, null, 'still disabled');
-    assert.equal((await login(srv, u.email, 'brand-new-password')).status, 401);
-  });
-
-  await t.test('audit: reset.create and reset.use name the reset id, reset.use also the creating admin; never the token', async () => {
-    const u = await mk();
-    const token = await link(u.id);
-    const resetId = srv.db.prepare('SELECT id, created_by FROM password_resets WHERE token_hash = ?').get(sha256(token));
-    assert.equal(resetId.created_by, adminId);
-    await reset(token, 'brand-new-password');
-    const rows = srv.db.prepare("SELECT * FROM audit_log WHERE target = ? AND action IN ('reset.create', 'reset.use') ORDER BY id DESC LIMIT 2").all(`user:${u.id}`);
-    const [use, create] = rows;
-    assert.equal(create.action, 'reset.create');
-    assert.equal(create.detail, `reset=${resetId.id}`);
-    assert.equal(use.action, 'reset.use');
-    assert.equal(use.detail, `reset=${resetId.id} created_by=${adminId}`);
-    for (const r of rows) assert.ok(!JSON.stringify(r).includes(token));
-  });
-
-  await t.test('a successful reset clears the login lockout for that email', async () => {
-    const u = await mk();
-    for (let i = 0; i < 10; i++) assert.equal((await login(srv, u.email, 'wrong-password')).status, 401);
-    assert.equal((await login(srv, u.email, TEST_PASSWORD)).status, 429, 'locked out');
-    const token = await link(u.id);
-    assert.equal((await reset(token, 'brand-new-password')).status, 200);
-    assert.equal((await login(srv, u.email, 'brand-new-password')).status, 200, 'no waiting out the window');
   });
 });
 

@@ -99,7 +99,7 @@ test('F3: legacy pages are 404 at every path spelling', async (t) => {
   t.after(s.close);
   const port = new URL(s.url).port;
   for (const p of ['/login.html', '//login.html', '/./login.html', '/js/./login.js', '//invite.html', '/js//invite.js',
-    '/x/../login.html', '/%2e/login.html', '/.%2flogin.html', '//%69nvite.html', '/JS/./LOGIN.JS', '/reset.html']) {
+    '/x/../login.html', '/%2e/login.html', '/.%2flogin.html', '//%69nvite.html', '/JS/./LOGIN.JS']) {
     assert.match(await raw(port, `GET ${p} HTTP/1.1`), / 404 /, p);
   }
   assert.match(await raw(port, 'GET //index.html HTTP/1.1'), / 200 /, 'ordinary pages still work');

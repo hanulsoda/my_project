@@ -8,7 +8,6 @@ const { createChildrenRouter, createPassagesRouter, NOT_FOUND } = require('./rou
 const { createSessionsRouters } = require('./routes/sessions');
 const { createReportsRouters } = require('./routes/reports');
 const { createAdminRouter } = require('./routes/admin');
-const { createPasswordResetRouter } = require('./routes/password-reset');
 const { createSsoRouter } = require('./routes/sso');
 const { createPassageSuggestionsRouter } = require('./routes/passage-suggestions');
 const { createCalibrationRouter } = require('./routes/calibration');
@@ -21,10 +20,8 @@ const { inBand } = require('./passages');
 const LEGACY_PATHS = [
   /^\/api\/login\/?$/i,
   /^\/api\/invites(\/|$)/i,
-  /^\/api\/password-reset(\/|$)/i,
   /^\/api\/admin\/invites(\/|$)/i,
-  /^\/api\/admin\/teachers\/[^/]+\/reset-link\/?$/i,
-  /^\/(invite|reset|login)\.html$/i,
+  /^\/(invite|login)\.html$/i,
   /^\/js\/(invite|login)\.js$/i,
 ];
 // Pages a student session may open; any other page sends the student back to their measurement.
@@ -105,10 +102,6 @@ function createApp({ db, now = Date.now, config = loadConfig(process.env) }) {
   app.use(express.json({ limit: '1mb' }));
 
   app.use('/api/admin', createAdminRouter({ db, now, config: cfg }));
-  if (cfg.allowPasswordLogin) {
-    // Public: the one-time reset token is the credential, so it sits outside the guards above.
-    app.use('/api/password-reset', createPasswordResetRouter({ db, now, clearLoginLimit: auth.clearLoginLimit }));
-  }
   app.use('/api/children', createChildrenRouter({ db, now }));
   app.use('/api/passages', createPassagesRouter());
   app.use('/api/children/:id/trend', reports.childTrend);
