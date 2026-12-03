@@ -18,6 +18,8 @@
 
 /* Forms (아이 추가, 다힘 학생) */
 .cd-panel > h2 + .t-form-grid, .cd-panel > p + .t-form-grid { margin-top: 16px; }
+.cd-panel > h2 + .t-field-dl { margin-top: 12px; }
+.cd-panel > .t-field-dl + .cd-error { margin-top: 12px; }
 .t-form-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px 20px; align-items: start; }
 .t-form-grid .span-3 { grid-column: span 3; }
 .t-form-grid .span-all { grid-column: 1 / -1; }
