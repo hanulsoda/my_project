@@ -10,7 +10,7 @@ const path = require('node:path');
 const root = path.join(__dirname, '..');
 const map = JSON.parse(fs.readFileSync(path.join(root, 'docs', 'figma-map.json'), 'utf8'));
 const NODE = /^\d+:\d+$/;
-const MAX_GAPS = 5; // lower this as gaps are designed in Figma; never raise it
+const MAX_GAPS = 2; // lower this as gaps are designed in Figma; never raise it
 const hasNodes = (v) => Array.isArray(v) && v.length > 0 && v.every((id) => NODE.test(id));
 const ls = (dir, ext) => fs.readdirSync(path.join(root, dir)).filter((f) => f.endsWith(ext)).sort();
 
