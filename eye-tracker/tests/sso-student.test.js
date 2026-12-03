@@ -158,3 +158,46 @@ test('student session: the route matrix', async (t) => {
     assert.equal(srv.db.prepare('SELECT COUNT(*) AS n FROM auth_sessions WHERE token = ?').get(value).n, 0);
   });
 });
+
+// docs/operations.md 11절 6: a student session could store as many readings as it liked (10 MB
+// each). Now a student upload is refused once its child has STUDENT_DAILY_UPLOADS readings in the
+// last 24 hours; staff are not limited.
+test('student session: uploads for one child are capped per 24 hours', async (t) => {
+  const { STUDENT_DAILY_UPLOADS } = require('../server/routes/sessions');
+  assert.equal(STUDENT_DAILY_UPLOADS, 20);
+  const srv = await startTestServer();
+  t.after(srv.close);
+  const teacher = await srv.ssoAs('director', 'admin');
+  const mk = async (body) => (await call(srv, 'POST', '/api/children', teacher, body)).json();
+  const own = await mk({ code: 'S1', initials: 'KJ', gradeBand: 'elementary', consentDate: '2026-03-01', externalStudentId: '0123' });
+  const other = await mk({ code: 'S2', initials: 'LS', gradeBand: 'elementary', consentDate: '2026-03-01', externalStudentId: '0456' });
+  const up = (cookie, child, body = UPLOAD) => call(srv, 'POST', `/api/children/${child.id}/sessions`, cookie, body);
+  const count = (child) => srv.db.prepare('SELECT COUNT(*) AS n FROM read_sessions WHERE child_id = ?').get(child.id).n;
+
+  let student = await srv.ssoAs('student', '0123');
+  // One of the day's readings is the teacher's: the cap counts the child's readings, whoever stored them.
+  assert.equal((await up(teacher, own)).status, 201);
+  for (let k = 1; k < STUDENT_DAILY_UPLOADS; k++) {
+    srv.clock.advance(60_000);
+    assert.equal((await up(student, own)).status, 201, `upload ${k + 1} of the day is stored`);
+  }
+  assert.equal(count(own), STUDENT_DAILY_UPLOADS);
+
+  const refused = await up(student, own);
+  assert.equal(refused.status, 429);
+  assert.deepEqual(await refused.json(), { error: 'too_many_uploads' });
+  // Decided before the body is read: a body that would fail validation gets the same answer.
+  assert.equal((await up(student, own, { passageId: 'nope' })).status, 429);
+  assert.equal(count(own), STUDENT_DAILY_UPLOADS, 'nothing was stored');
+
+  assert.equal((await up(teacher, own)).status, 201, 'staff are not limited');
+  const otherStudent = await srv.ssoAs('student', '0456');
+  assert.equal((await up(otherStudent, other)).status, 201, 'the cap is per child');
+
+  // 24 hours after the day's first reading that one no longer counts... but the teacher's extra one does.
+  srv.clock.advance(24 * 3600_000 - (STUDENT_DAILY_UPLOADS - 1) * 60_000);
+  student = await srv.ssoAs('student', '0123'); // the old student session has ended by now
+  assert.equal((await up(student, own)).status, 429, 'still 20 readings inside the last 24 hours');
+  srv.clock.advance(60_000);
+  assert.equal((await up(student, own)).status, 201, 'the window slides: the oldest readings fall out');
+});

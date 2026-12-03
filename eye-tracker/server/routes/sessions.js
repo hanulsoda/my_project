@@ -10,6 +10,11 @@ const MAX_SAMPLES = 100000;
 const EDGE_TOLERANCE_PX = 4;
 const UPLOAD_LIMIT = '10mb';
 const MAX_NOTE_LEN = 500;
+// A student session may store a reading only while its child has fewer than this many readings in
+// the last 24 hours (whoever stored them). Staff are not limited. An assumed value: far above a
+// class day's real use, low enough that a looping script cannot fill the disk (each is up to 10 MB).
+const STUDENT_DAILY_UPLOADS = 20;
+const DAY_MS = 24 * 3600 * 1000;
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const isObj = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -168,6 +173,7 @@ function createSessionsRouters({ db, now }) {
   const q = {
     child: db.prepare('SELECT id, consent_date, teacher_id FROM children WHERE id = ? AND (teacher_id = ? OR ? = 1)'),
     studentChild: db.prepare('SELECT id, consent_date, teacher_id FROM children WHERE id = ?'),
+    recentCount: db.prepare('SELECT COUNT(*) AS n FROM read_sessions WHERE child_id = ? AND started_at > ?'),
     insert: db.prepare(
       `INSERT INTO read_sessions
          (child_id, passage_id, kind, started_at, screen_w, screen_h, words_json, samples_json, metrics_json, calibration_json, aid)
@@ -216,8 +222,16 @@ function createSessionsRouters({ db, now }) {
     next();
   }
 
+  // Also before the body is read: a refused upload costs no parsing.
+  function studentCap(req, res, next) {
+    if (!req.user && q.recentCount.get(req.child.id, now() - DAY_MS).n >= STUDENT_DAILY_UPLOADS) {
+      return res.status(429).json({ error: 'too_many_uploads' });
+    }
+    next();
+  }
+
   // Own, larger parser: applies to this route only, the app-wide limit stays 1mb.
-  childSessions.post('/', loadChild, requireConsent, express.json({ limit: UPLOAD_LIMIT }), (req, res) => {
+  childSessions.post('/', loadChild, requireConsent, studentCap, express.json({ limit: UPLOAD_LIMIT }), (req, res) => {
     const v = validateUpload(req.body);
     if (v.error) return res.status(v.status ?? 400).json({ error: v.error });
 
@@ -328,4 +342,4 @@ function createSessionsRouters({ db, now }) {
   return { childSessions, sessions };
 }
 
-module.exports = { createSessionsRouters, validateCalibration, validateAid, validateObservation };
+module.exports = { createSessionsRouters, validateCalibration, validateAid, validateObservation, STUDENT_DAILY_UPLOADS };
