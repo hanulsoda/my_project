@@ -2,7 +2,8 @@
   "note": "Which Figma node each page, style sheet and added UI block was built from. Node ids belong to the academy's reading eye-tracking design file (the link is kept in the owner's Figma account, not in this public repository). Checked by tests/design-source.test.js; the rule is in docs/design-source.md.",
   "pages": {
     "index.html": [
-      "45:3"
+      "45:3",
+      "102:1812"
     ],
     "login.html": [
       "25:635",
@@ -165,18 +166,24 @@
         "98:3731"
       ],
       "order": "code first (2026-12-03), recorded in Figma from the code on 2026-12-03 (phase 3-가)"
-    }
-  ],
-  "gaps": [
+    },
     {
       "name": "원장 — 측정 현황 탭 (표 · 휴대폰 카드)",
       "code": "public/children.html#view-field",
-      "since": "2026-12-03"
+      "figma": [
+        "99:1702",
+        "100:1907"
+      ],
+      "order": "code first (2026-12-03), recorded in Figma from the code on 2026-12-03 (phase 3-가)"
     },
     {
       "name": "첫 화면 (다힘 사이트로 가기 안내)",
       "code": "public/index.html#다힘 사이트로 가기",
-      "since": "SSO 전환 때"
+      "figma": [
+        "102:1812"
+      ],
+      "order": "code first (SSO 전환 때), recorded in Figma from the code on 2026-12-03 (phase 3-가)"
     }
-  ]
+  ],
+  "gaps": []
 }
