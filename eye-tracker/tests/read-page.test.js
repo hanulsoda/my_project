@@ -169,3 +169,9 @@ test('the finish screen with the teacher observation fits a 768px-high screen', 
   const detail = map.blocks.find((b) => b.code === 'public/read.html#fail-text');
   assert.deepEqual(detail && detail.figma, ['140:769']);
 });
+
+// Found at 1024x768 (two columns): "AUD-1" was squeezed into "AUD-" / "1". The line beside it wraps instead.
+test('the child code in the setup summary is never broken across lines', () => {
+  const css = read('css/read.css');
+  assert.match(css, /\.child-summary strong \{ font-size: 20px; line-height: 1\.4; white-space: nowrap; \}/);
+});

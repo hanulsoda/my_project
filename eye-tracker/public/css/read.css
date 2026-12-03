@@ -84,7 +84,7 @@ button.xl:disabled, button.xl:disabled:hover {
   display: flex; align-items: center; gap: var(--space-12); padding: var(--space-12) var(--space-16);
   background: var(--surface-sunken); border-radius: var(--radius-md);
 }
-.child-summary strong { font-size: 20px; line-height: 1.4; }
+.child-summary strong { font-size: 20px; line-height: 1.4; white-space: nowrap; }
 .child-summary p { flex: 1 1 auto; margin: 0; font-size: 16px; line-height: 1.6; color: var(--text-muted); }
 .child-summary .badge { border: 1px solid currentColor; white-space: nowrap; }
 .field-title, .setup-card legend { font-size: 14px; line-height: 1.5; font-weight: 700; color: var(--text); padding: 0; margin: 0; }
