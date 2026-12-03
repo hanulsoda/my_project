@@ -191,7 +191,7 @@
     </div>
     <details id="copy-details" class="copy-details">
       <summary>복사할 결과 보기</summary>
-      <textarea id="result-text" readonly rows="14"></textarea>
+      <textarea id="result-text" readonly rows="14" aria-label="복사할 결과"></textarea>
     </details>
     <div class="actions">
       <button id="copy" type="button" class="lg">결과 복사</button>
@@ -211,9 +211,9 @@
 </main>
 
 <!-- Centered on its own, like read.html: the WebGazer camera preview sits in the top-left corner and must not cover the button. -->
-<section id="s-ready" class="screen" hidden>
+<section id="s-ready" class="screen" aria-labelledby="ready-title" hidden>
   <div class="card">
-    <h1>준비됐나요?</h1>
+    <h1 id="ready-title">준비됐나요?</h1>
     <p>얼굴이 카메라에 잘 보이는지 확인하세요. 먼저 공을 눈으로 따라가는 보정을 하고, 이어서 화면의 점 9개를 하나씩 봐요. 점이 나타나면 점의 한가운데를 계속 바라보세요.</p>
     <button id="calibrate" type="button" class="lg">보정 시작</button>
   </div>

@@ -30,6 +30,7 @@
       if (err.status === 404) fail('존재하지 않는 초대예요.');
       else if (err.status === 410) fail('만료되었거나 이미 사용된 초대예요. 관리자에게 새 초대를 요청하세요.');
       else if (err.status === 409) fail('이미 계정이 있어요. 로그인해 주세요.');
+      else if (err.status === 429) fail('시도가 너무 많아요. 잠시 뒤 다시 해 주세요.');
       else fail(err.message);
     }
   });

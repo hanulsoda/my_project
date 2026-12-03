@@ -467,3 +467,16 @@ test('smoke: read.js never shows metrics on the finish screen', () => {
   assert.doesNotMatch(up, /res\.metrics|\.issues|wpm|reliable|참고용|issueText/);
   assert.match(up, /show\('s-finish'\)/);
 });
+
+test('every page that uses app.css loads the tokens it is written with, first', () => {
+  // app.css takes every colour and border from tokens.css; without it inputs and buttons are drawn with no box at all.
+  const dir = path.join(__dirname, '..', 'public');
+  const pages = fs.readdirSync(dir).filter((f) => f.endsWith('.html'));
+  const users = pages.filter((f) => read(f).includes('href="/css/app.css"'));
+  assert.ok(users.includes('login.html') && users.includes('invite.html'));
+  for (const f of users) {
+    const html = read(f);
+    const tokens = html.indexOf('href="/css/tokens.css"');
+    assert.ok(tokens !== -1 && tokens < html.indexOf('href="/css/app.css"'), `${f} loads tokens.css before app.css`);
+  }
+});
