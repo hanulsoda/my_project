@@ -1248,6 +1248,39 @@
   });
   $('invite-copy').addEventListener('click', () => copyLink($('invite-link').value, $('invite-link')));
 
+  // Backup (director). The whole database leaves the server, so a confirmation comes first. Fetched
+  // as a blob rather than opened as a link, so a failure stays on this screen with a message.
+  $('backup-download').addEventListener('click', async () => {
+    const btn = $('backup-download');
+    const ok = await confirmDialog({
+      title: '모든 기록을 이 기기에 내려받을까요?',
+      body: '아이 코드와 시선 기록이 모두 담긴 파일이 이 기기에 저장돼요. 교실 태블릿 말고 원장님 컴퓨터에서 받아 주세요.',
+      ok: '내려받기',
+      warn: '받은 파일은 다른 사람이 볼 수 없는 곳에 보관해 주세요.',
+    });
+    if (!ok) return;
+    $('backup-error').hidden = true;
+    btn.disabled = true;
+    btn.textContent = '만드는 중…';
+    try {
+      const res = await fetch('/api/admin/backup.db', { credentials: 'same-origin' });
+      if (!res.ok) throw new Error(`backup ${res.status}`);
+      const name = /filename="?([^";]+)/.exec(res.headers.get('Content-Disposition') || '');
+      const url = URL.createObjectURL(await res.blob());
+      const link = h('a', { href: url, download: name ? name[1] : 'reading-backup.db', hidden: true });
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      toast('백업 파일을 내려받았어요.');
+    } catch {
+      $('backup-error').hidden = false;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '백업 내려받기';
+    }
+  });
+
   window.addEventListener('hashchange', () => { showMsg(''); route(); });
 
   (async function init() {

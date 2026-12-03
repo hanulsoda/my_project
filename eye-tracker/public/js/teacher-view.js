@@ -229,6 +229,7 @@
     'reset.create': '비밀번호 재설정 링크 만들기',
     'reset.use': '비밀번호 재설정',
     'director.field_export': '실측 자료 내려받음',
+    'director.backup_download': '전체 백업 내려받음',
   };
   const actionLabel = (a) => ACTION_LABEL[a] || a;
 

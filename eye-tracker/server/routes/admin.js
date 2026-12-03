@@ -1,5 +1,6 @@
 'use strict';
 const crypto = require('node:crypto');
+const fs = require('node:fs');
 const express = require('express');
 const { sha256Hex } = require('../auth');
 const { disableUser, enableUser } = require('../admin-cli');
@@ -8,10 +9,12 @@ const { NOT_FOUND } = require('./children');
 const { toCsv } = require('../csv');
 const { passageLevel } = require('../passages');
 const { fieldSummary, fieldRows } = require('../validation');
+const { makeDownloadCopy } = require('../backup');
 
 const RESET_TTL_MS = 24 * 60 * 60 * 1000;
 const AUDIT_DEFAULT_LIMIT = 100;
 const AUDIT_MAX_LIMIT = 500;
+const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 
 const parseId = (raw) => (/^\d{1,15}$/.test(raw) ? Number(raw) : null);
 
@@ -189,6 +192,26 @@ function createAdminRouter({ db, now, config = {} }) {
       'Cache-Control': 'no-store',
     });
     res.send(toCsv([FIELD_HEADER, ...rows]));
+  });
+
+  // The whole database (child codes, initials, gaze samples, share links) without the sign-in rows
+  // (server/backup.js). The audit row is written to the live database after the copy is made, so
+  // the file does not contain the record of its own download. No identifiers in the log.
+  router.get('/backup.db', async (req, res) => {
+    let copy;
+    try {
+      copy = await makeDownloadCopy(db);
+    } catch (err) {
+      console.error(`[Backup] could not make the copy: ${err && err.message ? err.message : 'unknown error'}`);
+      return res.status(500).json({ error: 'backup_failed' });
+    }
+    audit(db, now, req.user.id, 'director.backup_download', 'database', `bytes=${copy.bytes}`);
+    const day = new Date(now() + KST_OFFSET_MS).toISOString().slice(0, 10).replaceAll('-', '');
+    res.set('Cache-Control', 'no-store');
+    res.download(copy.file, `reading-backup-${day}.db`, (err) => {
+      fs.rm(copy.dir, { recursive: true, force: true }, () => {});
+      if (err && !res.headersSent) res.status(500).json({ error: 'backup_failed' });
+    });
   });
 
   return router;
