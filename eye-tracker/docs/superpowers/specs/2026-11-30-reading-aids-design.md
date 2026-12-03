@@ -65,7 +65,7 @@
 ### 5.3 도움 선택과 기록 (G1, G4)
 - 선생님 화면의 "측정 시작"에 선택 칸 **읽기 도움**(도움 없음/끊어 읽기 표시/속도 띠/둘 다)을 둔다. 값은 `read.html?...&aid=none|chunks|pace|both`로 전달. 모르는 값은 `none`. 학생 세션은 항상 `none`.
 - 업로드에 `aid`(문자열 4종 중 하나)를 더한다. 서버는 화이트리스트로 검사하고 틀리면 `none`으로 저장한다.
-- DB: `read_sessions.aid TEXT NULL`(옛 행은 NULL=도움 없음), 멱등 마이그레이션 + 옛 스키마 시험. 세션 JSON(선생님/원장)에 `aid`를 넣고, 학부모 보고서·CSV·학생 응답에는 넣지 않는다.
+- DB: `read_sessions.aid TEXT NULL`(옛 행은 NULL=도움 없음), 멱등 마이그레이션 + 옛 스키마 시험. 세션 JSON(선생님/원장)에 `aid`를 넣고, 학부모 보고서·CSV·학생 응답에는 넣지 않는다. (2026-12-03 변경: 학부모 보고서는 `session.aid` 한 칸으로 도움을 켰다는 사실을 알린다 — `2026-12-03-report-aid-label-and-backup-design.md`.)
 
 ### 5.4 코치의 도움 효과 (G5)
 - `coachFor`의 비교 규칙에 **같은 `aid`끼리만**을 더한다(기존 신호·진행은 도움 없음 기록만으로 계산). 새 출력 `aidEffect: [{ aid, status, parts, withN, withoutN, reason }]` (`reason` 은 5.6 의 9).

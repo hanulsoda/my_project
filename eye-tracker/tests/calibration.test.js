@@ -347,7 +347,7 @@ test('reading aid on uploads: validated, stored, staff-only', async (t) => {
     }
   });
 
-  await t.test('aid never appears in the student response, the parent report or the CSV', async () => {
+  await t.test('aid never appears in the student response or the CSV; the parent report names it once', async () => {
     const student = await srv.ssoAs('student', '0123');
     srv.clock.t += 1000;
     const { body } = await post(student, linked.id, upload({ aid: 'chunks' }));
@@ -358,13 +358,16 @@ test('reading aid on uploads: validated, stored, staff-only', async (t) => {
       const text = await (await call(srv, 'GET', path, student)).text();
       assert.doesNotMatch(text, /"aid"/, path);
     }
-    // A staff session with a real aid: the public report and the CSV are built field by field.
+    // A staff session with a real aid: the public report and the CSV are built field by field. The
+    // report carries the aid as session.aid only (owner decision 2026-12-03: the report says so).
     srv.clock.t += 1000;
     const { id: aided } = await post(teacher, child.id, upload({ aid: 'chunks' }));
     const share = await (await call(srv, 'POST', `/api/sessions/${aided}/share`, teacher, {})).json();
     const reportRes = await call(srv, 'GET', `/api/report/${share.token}`, null);
     assert.equal(reportRes.status, 200);
-    assert.doesNotMatch(await reportRes.text(), /\baid\b|chunks/);
+    const reportText = await reportRes.text();
+    assert.equal(JSON.parse(reportText).session.aid, 'chunks');
+    assert.equal(reportText.match(/\baid\b|chunks/g).length, 2, 'only the "aid":"chunks" pair');
     const csvRes = await call(srv, 'GET', '/api/children/export.csv', teacher);
     assert.equal(csvRes.status, 200);
     assert.doesNotMatch(Buffer.from(await csvRes.arrayBuffer()).toString('utf8'), /\baid\b|chunks/);
