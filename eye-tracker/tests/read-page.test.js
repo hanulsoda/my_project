@@ -91,7 +91,7 @@ test('a student over the day\'s upload limit sees a plain notice, not the retry 
   const up = js.slice(js.indexOf('async function upload()'), js.indexOf('// Staff only: the two'));
   const limitAt = up.indexOf("err.status === 429");
   assert.ok(limitAt > 0 && limitAt < up.indexOf("show('s-fail')"), '429 is decided before the retry screen');
-  assert.match(up, /if \(err\.status === 429\) \{ payload = null; stopCamera\(\); return show\('s-limit'\); \}/);
+  assert.match(up, /if \(err\.status === 429\) \{ payload = null; return show\('s-limit'\); \}/);
 
   const css = read('css/read.css');
   assert.match(css, /#s-fail, #s-limit, #s-finish \{ background: var\(--reading-bg\)/);
@@ -102,4 +102,70 @@ test('a student over the day\'s upload limit sees a plain notice, not the retry 
   const map = JSON.parse(fs.readFileSync(path.join(PUBLIC, '..', 'docs', 'figma-map.json'), 'utf8'));
   const block = map.blocks.find((b) => b.code === 'public/read.html#s-limit');
   assert.deepEqual(block && block.figma, ['133:771']);
+});
+
+// Figma 27:537 (묶음/2): 27:547 허용되지 않음, 27:563 카메라 없음, 27:575 다른 앱 사용 중,
+// 27:587 부품 불러오기 실패. Before, the cause was one red line on the setup screen.
+test('a camera that cannot start gets the card of its cause, with one button', () => {
+  const html = read('read.html');
+  const from = html.indexOf('id="s-camera"');
+  assert.ok(from > html.indexOf('id="s-consent"') && from < html.indexOf('id="s-setup"'), 's-camera sits with the other problem cards');
+  const card = html.slice(from, html.indexOf('id="s-setup"'));
+  assert.match(html, /<section id="s-camera" class="screen" data-kind="denied" hidden>\s*<div class="problem-card">/);
+  for (const kind of ['denied', 'missing', 'busy', 'failed']) assert.match(card, new RegExp(`<svg class="ic-${kind}" viewBox="0 0 40 40"`), kind);
+  assert.match(card, /<h1 id="camera-title" class="heading"><\/h1>/);
+  assert.match(card, /<p id="camera-text" class="lead"><\/p>/);
+  assert.match(card, /<div class="camera-steps">\s*<p class="steps-title">허용하는 방법<\/p>\s*<ol>\s*<li>주소창 왼쪽의 카메라 또는 자물쇠 아이콘을 눌러요\.<\/li>\s*<li>카메라를 ‘허용’으로 바꿔요\.<\/li>\s*<li>아래 ‘다시 시도’를 눌러요\.<\/li>\s*<\/ol>\s*<p class="steps-hint">iPad는 설정 › Safari › 카메라 › 허용<\/p>/);
+  assert.match(card, /<p class="camera-code"><span id="camera-code"><\/span><span>계속 같으면 이 코드를 관리자에게 알려 주세요\.<\/span><\/p>/);
+  assert.match(card, /<button id="camera-action" type="button" class="xl"><\/button>/);
+  assert.equal((card.match(/<button|<a /g) || []).length, 1, 'one button, and no link back to the list (Figma 27:544)');
+
+  const js = read('js/read.js');
+  assert.match(js, /const SCREENS = \[[^\]]*'s-camera'[^\]]*\]/, 'show() can hide it again');
+  assert.match(js, /stopCamera\(\);\s*throw Object\.assign\(new Error\('camera'\), \{ problem: window\.ReadingApp\.cameraProblem\(err\) \}\);/);
+  assert.doesNotMatch(js, /cameraErrorMessage/, 'the one-line message is no longer used on this page');
+  assert.match(js, /return err\.problem \? showCameraProblem\(err\.problem\) : setupError\(err\.message\);/);
+  const showIt = js.slice(js.indexOf('function showCameraProblem(p)'), js.indexOf('async function startCamera()'));
+  assert.match(showIt, /\$\('s-camera'\)\.dataset\.kind = p\.kind;/);
+  assert.match(showIt, /\$\('camera-title'\)\.textContent = p\.title;/);
+  assert.match(showIt, /\$\('camera-text'\)\.textContent = p\.text;/);
+  assert.match(showIt, /\$\('camera-code'\)\.textContent = p\.code \|\| '';/);
+  assert.match(showIt, /\$\('camera-action'\)\.textContent = p\.button;/);
+  assert.match(showIt, /\$\('camera-action'\)\.onclick = p\.action === 'reload' \? \(\) => location\.reload\(\) : onStart;/);
+  assert.match(showIt, /show\('s-camera'\);/);
+
+  const css = read('css/read.css');
+  assert.match(css, /#s-error, #s-consent, #s-camera \{ padding: var\(--space-48\) var\(--space-24\); \}/);
+  assert.match(css, /#s-camera \.icon-circle svg, #s-camera \.camera-steps, #s-camera \.camera-code \{ display: none; \}/);
+  assert.match(css, /#s-camera\[data-kind="denied"\] \.ic-denied, #s-camera\[data-kind="missing"\] \.ic-missing, #s-camera\[data-kind="busy"\] \.ic-busy, #s-camera\[data-kind="failed"\] \.ic-failed \{ display: block; \}/);
+  assert.match(css, /#s-camera\[data-kind="denied"\] \.camera-steps \{[^}]*display: flex;[^}]*padding: var\(--space-20\) var\(--space-24\);[^}]*background: var\(--surface-sunken\);[^}]*border-radius: var\(--radius-md\);[^}]*text-align: left;/);
+  assert.match(css, /#s-camera\[data-kind="failed"\] \.camera-code \{ display: block; \}/);
+  assert.match(css, /\.camera-code \{[^}]*font-size: 14px; line-height: 1\.5;[^}]*overflow-wrap: anywhere;/);
+
+  const map = JSON.parse(fs.readFileSync(path.join(PUBLIC, '..', 'docs', 'figma-map.json'), 'utf8'));
+  const block = map.blocks.find((b) => b.code === 'public/read.html#s-camera');
+  assert.deepEqual(block && block.figma, ['27:547', '27:563', '27:575', '27:587']);
+});
+
+// Figma 32:2213 "저장 중": the camera is already off while the record is sent (annotation 32:2208).
+test('the camera goes off when the child presses 다 읽었어요, before the record is sent', () => {
+  const html = read('read.html');
+  assert.match(html, /<h1 class="heading">기록을 저장하는 중…<\/h1>\s*<p class="lead">카메라는 이미 꺼졌어요\. 잠깐만 기다려 주세요\.<\/p>/);
+  const js = read('js/read.js');
+  const done = js.slice(js.indexOf('async function onDone()'), js.indexOf('async function upload()'));
+  assert.match(done, /if \(calibration\) payload\.calibration = calibration;\s*stopCamera\(\);[^\n]*\n\s*await upload\(\);/);
+  const up = js.slice(js.indexOf('async function upload()'), js.indexOf('// Staff only: the two'));
+  assert.doesNotMatch(up, /stopCamera/, 'upload() is also the retry: the camera is off before it is ever called');
+  assert.match(up, /if \(err\.status === 403\) return show\('s-consent'\);/);
+});
+
+// Figma 100:2987 (teacher, with 선생님이 본 것) and 32:2233 (the same screen without it).
+test('the finish screen with the teacher observation fits a 768px-high screen', () => {
+  const css = read('css/read.css');
+  assert.match(css, /#s-finish \.btn\.ghost \{ margin-top: var\(--space-40\); \}/);
+  assert.match(css, /#s-finish:has\(#finish-obs:not\(\[hidden\]\)\) \{ gap: var\(--space-24\); \}/);
+  assert.match(css, /#s-finish:has\(#finish-obs:not\(\[hidden\]\)\) \.btn\.ghost \{ margin-top: 0; \}/);
+  const map = JSON.parse(fs.readFileSync(path.join(PUBLIC, '..', 'docs', 'figma-map.json'), 'utf8'));
+  const detail = map.blocks.find((b) => b.code === 'public/read.html#fail-text');
+  assert.deepEqual(detail && detail.figma, ['140:769']);
 });

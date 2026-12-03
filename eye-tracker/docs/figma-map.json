@@ -226,6 +226,25 @@
         "133:771"
       ],
       "order": "Figma frame first (2026-12-03), then the screen in code"
+    },
+    {
+      "name": "읽기 화면 — 카메라 문제 안내 카드 4종 (허용되지 않음 · 카메라 없음 · 다른 곳에서 사용 중 · 부품을 불러오지 못함)",
+      "code": "public/read.html#s-camera",
+      "figma": [
+        "27:547",
+        "27:563",
+        "27:575",
+        "27:587"
+      ],
+      "order": "Figma frames first (drawn earlier; on 2026-12-03 their sentences were brought to the tone of the child screens and the error-code line to the real error text), then the screen in code"
+    },
+    {
+      "name": "읽기 화면 — 저장하지 못했을 때 서버가 알려 준 오류 한 줄",
+      "code": "public/read.html#fail-text",
+      "figma": [
+        "140:769"
+      ],
+      "order": "code first (earlier), recorded in Figma from the code on 2026-12-03"
     }
   ],
   "gaps": []

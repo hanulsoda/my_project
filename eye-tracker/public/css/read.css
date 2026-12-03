@@ -35,7 +35,7 @@ button.xl:disabled, button.xl:disabled:hover {
 .banner .banner-title { display: block; font-size: 16px; line-height: 1.6; font-weight: 700; color: var(--info); }
 .banner .banner-body { display: block; font-size: 14px; line-height: 1.5; }
 
-/* ---- calm problem card: s-error, s-consent ------------------------------------------------ */
+/* ---- calm problem card: s-error, s-consent, s-camera -------------------------------------- */
 .problem-card {
   width: min(640px, 100%); display: flex; flex-direction: column; align-items: center; gap: var(--space-24);
   padding: var(--space-48); background: var(--surface); border: 1px solid var(--border);
@@ -43,7 +43,22 @@ button.xl:disabled, button.xl:disabled:hover {
 }
 .problem-card .badge { border: 1px solid currentColor; }
 .badge.danger { background: var(--danger-subtle); color: var(--danger); }
-#s-error, #s-consent { padding: var(--space-48) var(--space-24); }
+#s-error, #s-consent, #s-camera { padding: var(--space-48) var(--space-24); }
+/* s-camera: one card for four causes (Figma 27:547 denied, 27:563 missing, 27:575 busy, 27:587 failed). */
+#s-camera .icon-circle svg, #s-camera .camera-steps, #s-camera .camera-code { display: none; }
+#s-camera[data-kind="denied"] .ic-denied, #s-camera[data-kind="missing"] .ic-missing, #s-camera[data-kind="busy"] .ic-busy, #s-camera[data-kind="failed"] .ic-failed { display: block; }
+#s-camera[data-kind="denied"] .camera-steps {
+  display: flex; flex-direction: column; gap: var(--space-8); align-self: stretch; padding: var(--space-20) var(--space-24);
+  background: var(--surface-sunken); border-radius: var(--radius-md); text-align: left;
+}
+.camera-steps p, .camera-steps ol { margin: 0; padding: 0; }
+.camera-steps .steps-title, .camera-steps ol { font-size: 16px; line-height: 1.6; color: var(--text); }
+.camera-steps .steps-title { font-weight: 700; }
+.camera-steps ol { list-style-position: inside; }
+.camera-steps .steps-hint { font-size: 14px; line-height: 1.5; color: var(--text-muted); }
+#s-camera[data-kind="failed"] .camera-code { display: block; }
+.camera-code { font-size: 14px; line-height: 1.5; color: var(--text-muted); margin: 0; overflow-wrap: anywhere; }
+.camera-code span { display: block; }
 
 /* ---- s-loading ------------------------------------------------------------------------------ */
 .loading-card { width: min(640px, 100%); display: flex; flex-direction: column; gap: var(--space-12); text-align: left; }
@@ -116,6 +131,9 @@ label.select-field select {
 .finish-text { font-size: 32px; line-height: 1.5; font-weight: 500; color: var(--text); margin: 0; }
 .finish-text span { display: block; }
 #s-finish .btn.ghost { margin-top: var(--space-40); }
+/* With 선생님이 본 것 the screen is tighter, so it fits a 768px-high tablet without scrolling (Figma 100:2987). */
+#s-finish:has(#finish-obs:not([hidden])) { gap: var(--space-24); }
+#s-finish:has(#finish-obs:not([hidden])) .btn.ghost { margin-top: 0; }
 /* 선생님이 본 것 (staff only, hidden until the upload gave the session id): two groups of three toggles. */
 .finish-obs { display: flex; flex-direction: column; align-items: center; gap: var(--space-16); }
 .finish-obs[hidden] { display: none; }

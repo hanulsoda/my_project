@@ -19,7 +19,7 @@
     chunkEnds, applyChunkMarks, paceSchedule, paceWpm, startPaceBand, withTimeout, PACE, parseAid, isStaffRole, lineRects, lineWordCounts, aidLine,
   } = window.ReadingApp;
   const $ = (id) => document.getElementById(id);
-  const SCREENS = ['s-loading', 's-error', 's-consent', 's-setup', 's-small', 's-ready', 's-check', 's-sending', 's-fail', 's-limit', 's-finish'];
+  const SCREENS = ['s-loading', 's-error', 's-consent', 's-camera', 's-setup', 's-small', 's-ready', 's-check', 's-sending', 's-fail', 's-limit', 's-finish'];
   const DONE_BAR_PX = 64; // keep the passage clear of the "다음"/"다 읽었어요" button (fixed, bottom-right)
   const TAP_GUARD_MS = 500; // clicks this soon after a screen/page change are ignored (double tap)
   const DONE_MIN_SHOWN_MS = 1000; // 다 읽었어요 only works once the last page has been shown this long
@@ -307,6 +307,18 @@
     showError('화면이 바뀌었어요', '측정 중에 화면 크기나 방향이 바뀌어 이 기록은 쓸 수 없어요. 처음부터 다시 시작해 주세요.');
   }
 
+  // The card of one camera problem (camera-guard.js cameraProblem; Figma 27:537). Its one button
+  // starts again, or reloads the page when starting again cannot help.
+  function showCameraProblem(p) {
+    $('s-camera').dataset.kind = p.kind;
+    $('camera-title').textContent = p.title;
+    $('camera-text').textContent = p.text;
+    $('camera-code').textContent = p.code || '';
+    $('camera-action').textContent = p.button;
+    $('camera-action').onclick = p.action === 'reload' ? () => location.reload() : onStart;
+    show('s-camera');
+  }
+
   async function startCamera() {
     const wg = window.webgazer;
     if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -320,7 +332,7 @@
       await wg.begin();
     } catch (err) {
       stopCamera();
-      throw new Error(window.ReadingApp.cameraErrorMessage(err));
+      throw Object.assign(new Error('camera'), { problem: window.ReadingApp.cameraProblem(err) });
     }
     // The 자리 잡기 screen shows its own mirrored preview of the same stream (ready-check.js).
     wg.showVideoPreview(false).showPredictionPoints(false);
@@ -356,7 +368,7 @@
       await startCamera();
     } catch (err) {
       $('start').disabled = false;
-      return setupError(err.message);
+      return err.problem ? showCameraProblem(err.problem) : setupError(err.message);
     }
     attempts = 0;
     calibration = null;
@@ -527,6 +539,7 @@
     const words = fillMode ? pageWords : layoutPassage($('passage'), passage.text);
     payload = { passageId: passage.id, screen, words, samples, aid };
     if (calibration) payload.calibration = calibration;
+    stopCamera(); // nothing more is recorded: the light goes off before the record is sent
     await upload();
   }
 
@@ -536,14 +549,13 @@
     try {
       res = await api.post(`/api/children/${child.id}/sessions`, payload);
     } catch (err) {
-      if (err.status === 403) { stopCamera(); return show('s-consent'); }
+      if (err.status === 403) return show('s-consent');
       // A student over the day's limit (server/routes/sessions.js): trying again cannot work.
-      if (err.status === 429) { payload = null; stopCamera(); return show('s-limit'); }
+      if (err.status === 429) { payload = null; return show('s-limit'); }
       $('fail-text').textContent = err.message; // the fixed explanation is in read.html
       return show('s-fail');
     }
     payload = null;
-    stopCamera();
     show('s-finish'); // deliberately no scores for the child
     // The staff add-on comes after the screen is shown: a throw in it must never strand the
     // child on "보내는 중" after a successful upload.
