@@ -771,29 +771,35 @@
 
   function coachPanel(coachPromise) {
     const panel = h('section', { class: 'cd-panel t-coach', id: 'coach-panel', 'aria-labelledby': 'coach-title', hidden: true });
-    coachPromise.then((coach) => {
-      if (!coach || typeof coach !== 'object') return;
-      const v = coachView(coach);
-      const head = h('div', { class: 't-panel-head' }, h('h2', { id: 'coach-title' }, v.title),
-        tag(COACH_PROGRESS_TAG[coach.progress && coach.progress.status] || null, v.progressLabel));
-      const body = v.rows.length
-        ? h('ul', { class: 't-coach-list' }, v.rows.map(coachRow))
-        : h('p', { class: 't-coach-empty' }, coach.status === 'ok'
-          ? '지금은 따로 짚을 점이 보이지 않아요.'
-          : '비슷한 화면에서 잰 신뢰 기록이 더 쌓이면 코치가 살펴봐요.');
-      panel.replaceChildren(...[
-        head,
-        v.partsLine ? h('p', { class: 't-coach-parts' }, v.partsLine) : null,
-        h('p', { class: 't-coach-note' }, icon('info', 14), h('span', {}, v.note)),
-        body,
-        aidEffectBlock(v),
-      ].filter(Boolean));
-      panel.hidden = false;
-    }).catch((err) => {
-      console.warn('[Coach] panel could not be drawn:', err && err.message ? err.message : err);
-      panel.hidden = true;
-    });
-    return { panel };
+    // Asked again after each "다시 분석"; answers can arrive out of order, so only the latest one draws.
+    let coachTicket = 0;
+    const load = (promise) => {
+      const ticket = ++coachTicket;
+      promise.then((coach) => {
+        if (ticket !== coachTicket || !coach || typeof coach !== 'object') return;
+        const v = coachView(coach);
+        const head = h('div', { class: 't-panel-head' }, h('h2', { id: 'coach-title' }, v.title),
+          tag(COACH_PROGRESS_TAG[coach.progress && coach.progress.status] || null, v.progressLabel));
+        const body = v.rows.length
+          ? h('ul', { class: 't-coach-list' }, v.rows.map(coachRow))
+          : h('p', { class: 't-coach-empty' }, coach.status === 'ok'
+            ? '지금은 따로 짚을 점이 보이지 않아요.'
+            : '비슷한 화면에서 잰 신뢰 기록이 더 쌓이면 코치가 살펴봐요.');
+        panel.replaceChildren(...[
+          head,
+          v.partsLine ? h('p', { class: 't-coach-parts' }, v.partsLine) : null,
+          h('p', { class: 't-coach-note' }, icon('info', 14), h('span', {}, v.note)),
+          body,
+          aidEffectBlock(v),
+        ].filter(Boolean));
+        panel.hidden = false;
+      }).catch((err) => {
+        console.warn('[Coach] panel could not be drawn:', err && err.message ? err.message : err);
+        panel.hidden = true;
+      });
+    };
+    load(coachPromise);
+    return { panel, load };
   }
 
   // The one "읽기 도움" select of the detail page. Changing it rewrites every start link made so far
@@ -820,7 +826,8 @@
     let sessions; let trend; let passages = [];
     box.replaceChildren(h('p', { class: 'dh-ph-sub' }, '불러오는 중…'));
     // Asked at the same time as the rest, never waited for: a failure only hides the coach panel.
-    const coachPromise = api.get(`/api/children/${child.id}/coach`).catch(() => null);
+    const askCoach = () => api.get(`/api/children/${child.id}/coach`).catch(() => null);
+    const coachPromise = askCoach();
     try {
       [sessions, trend, passages] = await Promise.all([
         api.get(`/api/children/${child.id}/sessions`),
@@ -840,6 +847,7 @@
     let trendTicket = 0;
     async function refreshTrend() {
       const ticket = ++trendTicket;
+      coach.load(askCoach());
       try {
         const fresh = await api.get(`/api/children/${child.id}/trend`);
         if (ticket !== trendTicket) return;
@@ -1264,6 +1272,7 @@
     btn.textContent = '만드는 중…';
     try {
       const res = await fetch('/api/admin/backup.db', { credentials: 'same-origin', headers: { 'X-Backup-Confirmed': '1' } });
+      if (res.status === 401) { location.href = '/index.html'; return; }
       if (!res.ok) throw new Error(`backup ${res.status}`);
       const name = /filename="?([^";]+)/.exec(res.headers.get('Content-Disposition') || '');
       const url = URL.createObjectURL(await res.blob());

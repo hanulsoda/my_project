@@ -64,6 +64,8 @@
 3. `integrity_check`가 `ok`가 아니면 실패로 처리한다.
 4. `{ dir, file, bytes }`를 돌려준다. 실패하면 임시 폴더를 지우고 오류를 던진다.
 
+뒤에 더한 것(2026-12-03): `removeLeftoverCopies(tmpRoot)` — 보내는 도중 서버가 꺼지면 임시 폴더(아이 자료가 든 사본)가 남으므로, 서버를 실제로 시작할 때(`server/index.js`의 `main`) `reading-backup-` 폴더를 지운다. `createApp`에서는 부르지 않는다(같은 기기의 다른 프로세스가 보내는 중일 수 있다). 화면은 백업 요청이 401이면 다른 요청과 똑같이 `/index.html`로 보낸다(전에는 "잠시 뒤 다시 눌러 주세요"가 나왔다).
+
 라우트 `GET /api/admin/backup.db`(`requireAdmin` 뒤): 화면이 확인 창 뒤에 붙이는 `X-Backup-Confirmed: 1` 머리말이 없으면 사본을 만들기 전에 403 `{error:'confirmation_required'}`로 거절한다(최종 검토 반영: 쿠키만으로 되는 GET이면 링크를 누르는 것만으로 확인 창 없이 받아진다). 사본을 만들고, 감사 기록 `director.backup_download`(대상 `database`, 상세 `bytes=N`)을 남긴 뒤 `reading-backup-YYYYMMDD.db`(한국 날짜)로 내려보낸다. `Cache-Control: no-store`. 응답이 끝나거나 끊기면 임시 폴더를 지운다. 실패하면 500 `{error:'backup_failed'}`이고 감사 기록은 남기지 않는다. 감사 기록을 쓰지 못한 경우(디스크 가득 참)도 사본을 지우고 같은 500으로 답한다.
 
 비용: 로그인 표 삭제와 `integrity_check`는 동기 작업이라 DB가 수백 MB가 되면 1~2초 서버가 멈출 수 있다. 원장이 직접 누를 때만 일어나므로 받아들인다.

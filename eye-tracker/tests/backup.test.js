@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const Database = require('better-sqlite3');
-const { makeDownloadCopy, STRIPPED_TABLES } = require('../server/backup');
+const { makeDownloadCopy, removeLeftoverCopies, STRIPPED_TABLES } = require('../server/backup');
 const { ACTION_LABEL } = require('../public/js/teacher-view.js');
 
 // The page sends this header after the director confirms; a link or an address bar cannot.
@@ -145,6 +145,32 @@ test('makeDownloadCopy cleans up after itself when the copy cannot be made', asy
     await assert.rejects(makeDownloadCopy({ backup: () => Promise.resolve() }, path.join(root, 'missing')));
     assert.deepEqual(fs.readdirSync(root), []);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
+test('copies left behind by a crash mid-download are removed at start-up, and nothing else is', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'backup-root-'));
+  try {
+    fs.mkdirSync(path.join(root, 'reading-backup-Ab12Cd'));
+    fs.writeFileSync(path.join(root, 'reading-backup-Ab12Cd', 'backup.db'), 'child data');
+    fs.mkdirSync(path.join(root, 'reading-backup-Zz99Yy'));
+    fs.mkdirSync(path.join(root, 'someone-else'));
+    fs.writeFileSync(path.join(root, 'reading-backup-notes.txt'), 'a file, not one of our folders');
+    assert.equal(removeLeftoverCopies(root), 2);
+    assert.deepEqual(fs.readdirSync(root).sort(), ['reading-backup-notes.txt', 'someone-else']);
+    assert.equal(removeLeftoverCopies(root), 0);
+    assert.equal(removeLeftoverCopies(path.join(root, 'missing')), 0, 'no temp folder is not an error');
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+  // Only the real start does this: an app made inside a test must not delete another test's copy in flight.
+  const read = (f) => fs.readFileSync(path.join(__dirname, '..', 'server', f), 'utf8');
+  const main = read('index.js').slice(read('index.js').indexOf('async function main()'));
+  assert.match(main, /removeLeftoverCopies\(\)[\s\S]*\.listen\(/);
+  assert.doesNotMatch(read('app.js') + read('routes/admin.js'), /removeLeftoverCopies/);
+});
+
+test('an expired login during the backup goes to the sign-in page, like every other request', () => {
+  const js = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'children.js'), 'utf8');
+  const handler = js.slice(js.indexOf("fetch('/api/admin/backup.db'"));
+  assert.match(handler.slice(0, 400), /if \(res\.status === 401\) \{ location\.href = '\/index\.html'; return; \}\s*if \(!res\.ok\) throw/);
 });
 
 test('the director screen offers the backup behind a confirmation, and 활동 기록 names it', () => {

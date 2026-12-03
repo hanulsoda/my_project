@@ -34,4 +34,14 @@ async function makeDownloadCopy(db, tmpRoot = os.tmpdir()) {
   }
 }
 
-module.exports = { makeDownloadCopy, STRIPPED_TABLES };
+// A crash while a copy is being sent leaves its folder (child data) behind; the real start removes
+// them. Not called from createApp: a second process on the machine could be mid-download. -> how many
+function removeLeftoverCopies(tmpRoot = os.tmpdir()) {
+  let entries;
+  try { entries = fs.readdirSync(tmpRoot, { withFileTypes: true }); } catch { return 0; }
+  const left = entries.filter((e) => e.isDirectory() && e.name.startsWith('reading-backup-'));
+  for (const e of left) fs.rmSync(path.join(tmpRoot, e.name), { recursive: true, force: true });
+  return left.length;
+}
+
+module.exports = { makeDownloadCopy, removeLeftoverCopies, STRIPPED_TABLES };

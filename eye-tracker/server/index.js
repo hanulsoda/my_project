@@ -3,6 +3,7 @@ const { openDb } = require('./db');
 const { createApp } = require('./app');
 const { ensureFirstAdmin } = require('./auth');
 const { loadConfig } = require('./config');
+const { removeLeftoverCopies } = require('./backup');
 
 // Start-up checks and the break-glass bootstrap admin. People normally arrive from the academy
 // site (/sso); a first admin from ADMIN_EMAIL/ADMIN_PASSWORD is made only with
@@ -29,6 +30,8 @@ async function main() {
   const db = openDb(process.env.DB_PATH || 'data/app.db');
   const config = loadConfig(process.env);
   await bootstrap(db, config, process.env);
+  const leftover = removeLeftoverCopies();
+  if (leftover) console.log(`removed ${leftover} backup copies left in the temp folder by an earlier stop`);
   const port = Number(process.env.PORT) || 3000;
   const { poolSize } = require('./passages');
   console.log(`passages: ${poolSize} pool passages${process.env.PASSAGES_FILE ? ` from ${process.env.PASSAGES_FILE}` : ' (repo sample set)'}`);

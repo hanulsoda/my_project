@@ -287,6 +287,12 @@ test('teacher session list has a "다시 분석" button that calls the reanalyze
   const fn = src.slice(src.indexOf('async function refreshTrend'), src.indexOf('async function refreshTrend') + 500);
   assert.match(fn, /const ticket = \+\+trendTicket/);
   assert.match(fn, /if \(ticket !== trendTicket\) return/);
+  // the coach reads the same records, so its panel is asked for again too (latest answer only)
+  assert.match(fn, /coach\.load\(askCoach\(\)\)/);
+  const panel = src.slice(src.indexOf('function coachPanel('), src.indexOf('function coachPanel(') + 1800);
+    assert.match(panel, /const ticket = \+\+coachTicket/);
+  assert.match(panel, /if \(ticket !== coachTicket \|\| !coach \|\| typeof coach !== 'object'\) return/);
+  assert.match(panel, /return \{ panel, load \}/);
 });
 
 test('public/js never writes HTML strings (XSS-proof by construction)', () => {
