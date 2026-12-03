@@ -38,6 +38,10 @@ test('fieldView: title, counts and the exact key set', () => {
   assert.equal(g.title, '화면 800×1200');
   assert.equal(g.counts, '측정 20번 · 아이 5명 · 읽기 도움 켠 측정 4번');
   assert.equal(one(group({ bucket: 'unknown' })).title, '화면 크기 모름');
+  // every real bucket gets its own title (a hard-coded one-size label once hid all the other screens)
+  assert.equal(one(group({ bucket: '1300×800' })).title, '화면 1300×800');
+  assert.equal(one(group({ bucket: '1200×800' })).title, '화면 1200×800');
+  assert.equal(one(group({ bucket: '12x80' })).title, '화면 크기 모름');
 });
 
 test('fieldView ratios and zero denominators', () => {

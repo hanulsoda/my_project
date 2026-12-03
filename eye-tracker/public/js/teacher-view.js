@@ -340,7 +340,7 @@
       });
     const [adviceLabel, adviceTone] = Object.hasOwn(FIELD_ADVICE, x.advice) ? FIELD_ADVICE[x.advice] : FIELD_ADVICE.need_data;
     return {
-      title: x.bucket === '800×1200' ? '화면 800×1200' : '화면 크기 모름',
+      title: typeof x.bucket === 'string' && /^\d{1,5}×\d{1,5}$/.test(x.bucket) ? `화면 ${x.bucket}` : '화면 크기 모름',
       counts: `측정 ${sessions}번 · 아이 ${fcount(x.children)}명 · 읽기 도움 켠 측정 ${fcount(x.aided)}번`,
       unreliable: `참고용 ${sessions}번 중 ${unrate === null ? 0 : Math.round(sessions * unrate)}번 (${fpct(unrate === null ? 0 : unrate)})`,
       issues: issues.join(' · '),
