@@ -1263,7 +1263,7 @@
     btn.disabled = true;
     btn.textContent = '만드는 중…';
     try {
-      const res = await fetch('/api/admin/backup.db', { credentials: 'same-origin' });
+      const res = await fetch('/api/admin/backup.db', { credentials: 'same-origin', headers: { 'X-Backup-Confirmed': '1' } });
       if (!res.ok) throw new Error(`backup ${res.status}`);
       const name = /filename="?([^";]+)/.exec(res.headers.get('Content-Disposition') || '');
       const url = URL.createObjectURL(await res.blob());

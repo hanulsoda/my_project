@@ -10,9 +10,11 @@ const Database = require('better-sqlite3');
 const { makeDownloadCopy, STRIPPED_TABLES } = require('../server/backup');
 const { ACTION_LABEL } = require('../public/js/teacher-view.js');
 
-const call = (srv, method, p, cookie, body) => fetch(srv.url + p, {
+// The page sends this header after the director confirms; a link or an address bar cannot.
+const CONFIRMED = { 'x-backup-confirmed': '1' };
+const call = (srv, method, p, cookie, body, extra = p === '/api/admin/backup.db' ? CONFIRMED : {}) => fetch(srv.url + p, {
   method,
-  headers: { ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...(cookie ? { cookie } : {}) },
+  headers: { ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...(cookie ? { cookie } : {}), ...extra },
   body: body !== undefined ? JSON.stringify(body) : undefined,
 });
 
@@ -88,6 +90,36 @@ test('backup download', async (t) => {
     assert.equal(audits(srv.db).length, n);
   });
 
+  await t.test('a request without the page\'s confirmation header is refused before any copy is made', async () => {
+    const n = audits(srv.db).length;
+    let copies = 0;
+    const real = srv.db.backup.bind(srv.db);
+    srv.db.backup = (...a) => { copies += 1; return real(...a); };
+    t.after(() => { delete srv.db.backup; });
+    // What a followed link sends: the director's cookie, no custom header.
+    const linked = await call(srv, 'GET', '/api/admin/backup.db', director, undefined, {});
+    const head = await call(srv, 'HEAD', '/api/admin/backup.db', director, undefined, {});
+    delete srv.db.backup;
+    assert.equal(linked.status, 403);
+    assert.deepEqual(await linked.json(), { error: 'confirmation_required' });
+    assert.equal(head.status, 403);
+    assert.equal(copies, 0, 'no copy of the database was made');
+    assert.equal(audits(srv.db).length, n);
+  });
+
+  await t.test('when the audit row cannot be written the copy is removed and nothing is sent', async () => {
+    const n = audits(srv.db).length;
+    srv.db.exec(`CREATE TRIGGER audit_full BEFORE INSERT ON audit_log WHEN NEW.action = 'director.backup_download'
+      BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END`);
+    let res;
+    try { res = await call(srv, 'GET', '/api/admin/backup.db', director); } finally { srv.db.exec('DROP TRIGGER audit_full'); }
+    assert.equal(res.status, 500);
+    assert.deepEqual(await res.json(), { error: 'backup_failed' });
+    assert.equal(audits(srv.db).length, n);
+    for (let i = 0; i < 20 && tmpCopies() > before; i++) await new Promise((r) => setTimeout(r, 50));
+    assert.equal(tmpCopies(), before, 'the full copy is not left in the temporary folder');
+  });
+
   await t.test('a failed backup answers 500, is not audited and leaves no temporary copy', async () => {
     const n = audits(srv.db).length;
     srv.db.backup = () => Promise.reject(new Error('disk full'));
@@ -124,7 +156,7 @@ test('the director screen offers the backup behind a confirmation, and 활동 �
   assert.match(view, /<div id="backup-error" class="cd-error" role="alert" hidden>[\s\S]*?백업을 만들지 못했어요\. 잠시 뒤 다시 눌러 주세요\./);
   assert.doesNotMatch(html, /href="\/api\/admin\/backup\.db"/, 'never a plain link: the confirmation comes first');
   const js = read('js/children.js');
-  assert.match(js, /\/api\/admin\/backup\.db/);
+  assert.match(js, /fetch\('\/api\/admin\/backup\.db', \{[^}]*headers: \{ 'X-Backup-Confirmed': '1' \}/, 'the page sends the confirmation header');
   assert.match(js, /filename="\?\(\[\^";\]\+\)/, 'reads the file name with or without quotes');
   assert.match(js, /모든 기록을 이 기기에 내려받을까요\?/);
   assert.match(js, /교실 태블릿 말고 원장님 컴퓨터에서 받아 주세요\./);

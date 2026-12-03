@@ -197,7 +197,10 @@ function createAdminRouter({ db, now, config = {} }) {
   // The whole database (child codes, initials, gaze samples, share links) without the sign-in rows
   // (server/backup.js). The audit row is written to the live database after the copy is made, so
   // the file does not contain the record of its own download. No identifiers in the log.
+  // The page sends X-Backup-Confirmed after the director confirms. A followed link or another
+  // site's page cannot add a header to a request that carries the cookie, so neither can start it.
   router.get('/backup.db', async (req, res) => {
+    if (req.get('X-Backup-Confirmed') !== '1') return res.status(403).json({ error: 'confirmation_required' });
     let copy;
     try {
       copy = await makeDownloadCopy(db);
@@ -205,7 +208,14 @@ function createAdminRouter({ db, now, config = {} }) {
       console.error(`[Backup] could not make the copy: ${err && err.message ? err.message : 'unknown error'}`);
       return res.status(500).json({ error: 'backup_failed' });
     }
-    audit(db, now, req.user.id, 'director.backup_download', 'database', `bytes=${copy.bytes}`);
+    try {
+      audit(db, now, req.user.id, 'director.backup_download', 'database', `bytes=${copy.bytes}`);
+    } catch (err) {
+      // Never leave a full copy behind (this is the disk-full case: the copy took the last space).
+      fs.rmSync(copy.dir, { recursive: true, force: true });
+      console.error(`[Backup] could not record the download: ${err && err.message ? err.message : 'unknown error'}`);
+      return res.status(500).json({ error: 'backup_failed' });
+    }
     const day = new Date(now() + KST_OFFSET_MS).toISOString().slice(0, 10).replaceAll('-', '');
     res.set('Cache-Control', 'no-store');
     res.download(copy.file, `reading-backup-${day}.db`, (err) => {
