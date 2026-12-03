@@ -195,7 +195,7 @@ test('비상 로그인·초대: the Figma lg button, and a sentence instead of a
 
 test('고대비(강제 색): shapes drawn only with a background colour or gradient are redrawn in system colours', () => {
   // The browser removes background colours, gradients and shadows in this mode. Found by the browser
-  // pass of 2026-12-03 (docs/design-audit.md 7절): the calibration ball and the accuracy-check marks vanished.
+  // pass of 2026-12-03 (docs/design-audit.md 8절): the calibration ball and the accuracy-check marks vanished.
   const need = {
     'read.css': ['.calib-ball', '.pace-band', '.pill-icon'],
     'measure.css': ['.target.done', '.target.current', '.step-bar-fill', '.lg-done', '.lg-current', '.verdict-shape'],
