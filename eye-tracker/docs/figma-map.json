@@ -1,0 +1,222 @@
+{
+  "note": "Which Figma node each page, style sheet and added UI block was built from. Node ids belong to the academy's reading eye-tracking design file (the link is kept in the owner's Figma account, not in this public repository). Checked by tests/design-source.test.js; the rule is in docs/design-source.md.",
+  "pages": {
+    "index.html": [
+      "45:3",
+      "102:1812"
+    ],
+    "login.html": [
+      "25:635",
+      "25:659",
+      "25:689",
+      "25:719"
+    ],
+    "invite.html": [
+      "25:743"
+    ],
+    "children.html": [
+      "47:60",
+      "47:237",
+      "49:350",
+      "51:477",
+      "52:653",
+      "52:873",
+      "53:908",
+      "60:119",
+      "62:182",
+      "68:1410",
+      "71:1517",
+      "71:1669",
+      "65:1160"
+    ],
+    "measure.html": [
+      "28:555",
+      "28:599",
+      "28:631",
+      "29:1670",
+      "72:1645"
+    ],
+    "read.html": [
+      "25:839",
+      "27:537",
+      "27:600",
+      "28:201",
+      "28:267",
+      "29:1793",
+      "31:1390",
+      "32:2203",
+      "78:3",
+      "72:1732"
+    ],
+    "report.html": [
+      "25:406",
+      "25:1231",
+      "25:1309",
+      "25:1474",
+      "25:1488",
+      "27:117",
+      "27:289",
+      "87:236",
+      "87:420",
+      "106:330",
+      "110:2"
+    ]
+  },
+  "styles": {
+    "tokens.css": [
+      "3:2"
+    ],
+    "app.css": [
+      "3:2",
+      "3:3"
+    ],
+    "dahim-skin.css": [
+      "45:3",
+      "46:269",
+      "58:75"
+    ],
+    "teacher.css": [
+      "42:2",
+      "58:2"
+    ],
+    "read.css": [
+      "25:2",
+      "78:2"
+    ],
+    "measure.css": [
+      "28:555",
+      "28:599",
+      "28:631",
+      "29:1670"
+    ],
+    "report.css": [
+      "25:406",
+      "25:1231",
+      "27:117",
+      "27:289"
+    ]
+  },
+  "blocks": [
+    {
+      "name": "학부모 보고서 — 읽기 도움 배너와 속도 칸 (끊어 읽기 표시 / 속도 띠)",
+      "code": "public/report.html#aid-banner",
+      "figma": [
+        "87:236",
+        "87:420"
+      ],
+      "order": "code first, recorded in Figma the same day (2026-12-03, before the rule)"
+    },
+    {
+      "name": "원장 — 자료 백업 칸 (1440 · 390)",
+      "code": "public/children.html#backup-download",
+      "figma": [
+        "88:1216",
+        "89:1698"
+      ],
+      "order": "code first, recorded in Figma the same day (2026-12-03, before the rule)"
+    },
+    {
+      "name": "원장 — 백업 확인 창 (1440; 휴대폰은 65:1160의 아래 판에 같은 글)",
+      "code": "public/js/children.js#모든 기록을 이 기기에 내려받을까요?",
+      "figma": [
+        "88:1503",
+        "65:1160"
+      ],
+      "order": "code first, recorded in Figma the same day (2026-12-03, before the rule)"
+    },
+    {
+      "name": "읽기 화면 — 끊어 읽기 표시(/)와 속도 띠",
+      "code": "public/css/read.css#chunk-end",
+      "figma": [
+        "96:661"
+      ],
+      "order": "code first (2026-11-30), recorded in Figma from the code on 2026-12-03 (phase 3-가)"
+    },
+    {
+      "name": "측정 끝 화면 — 선생님 관찰 입력",
+      "code": "public/read.html#finish-obs",
+      "figma": [
+        "100:2955"
+      ],
+      "order": "code first (2026-12-03), recorded in Figma from the code on 2026-12-03 (phase 3-가)"
+    },
+    {
+      "name": "아이 상세 — 읽기 코치 칸",
+      "code": "public/js/teacher-view.js#coachView",
+      "figma": [
+        "95:1480",
+        "98:3731"
+      ],
+      "order": "code first (2026-11-30), recorded in Figma from the code on 2026-12-03 (phase 3-가)"
+    },
+    {
+      "name": "아이 상세 — 읽기 도움 고르기",
+      "code": "public/js/teacher-view.js#withAid",
+      "figma": [
+        "95:1480",
+        "98:3731"
+      ],
+      "order": "code first (2026-11-30), recorded in Figma from the code on 2026-12-03 (phase 3-가)"
+    },
+    {
+      "name": "측정 기록 카드 — 선생님 관찰 입력과 참고용 이유 줄",
+      "code": "public/js/issue-text.js#buildObservationControl",
+      "figma": [
+        "95:1480",
+        "98:3731"
+      ],
+      "order": "code first (2026-12-03), recorded in Figma from the code on 2026-12-03 (phase 3-가)"
+    },
+    {
+      "name": "원장 — 측정 현황 탭 (표 · 휴대폰 카드)",
+      "code": "public/children.html#view-field",
+      "figma": [
+        "99:1702",
+        "100:1907"
+      ],
+      "order": "code first (2026-12-03), recorded in Figma from the code on 2026-12-03 (phase 3-가)"
+    },
+    {
+      "name": "첫 화면 (다힘 사이트로 가기 안내)",
+      "code": "public/index.html#다힘 사이트로 가기",
+      "figma": [
+        "102:1812"
+      ],
+      "order": "code first (SSO 전환 때), recorded in Figma from the code on 2026-12-03 (phase 3-가)"
+    },
+    {
+      "name": "학부모 보고서 — 측정 실패 안내 줄",
+      "code": "public/report.html#fail-banner",
+      "figma": [
+        "106:330"
+      ],
+      "order": "Figma frame first (2026-12-03), then the sentence in code"
+    },
+    {
+      "name": "학부모 보고서 — 기준 지문이 아닌 글을 읽은 기록 (속도 칸 설명 · 추이 문장)",
+      "code": "public/js/metrics-view.js#기준 지문이 아닌 글",
+      "figma": [
+        "110:2"
+      ],
+      "order": "Figma frame first (2026-12-03), then the tile caption in code; the trend sentence of the same state was code first earlier that day and is recorded in the same frame"
+    },
+    {
+      "name": "정확도 점검 결과 — \"복사할 결과 보기\" 줄 (44px)",
+      "code": "public/measure.html#copy-details",
+      "figma": [
+        "116:2"
+      ],
+      "order": "Figma row first (2026-12-03), then the 44px line and the colour in measure.css"
+    },
+    {
+      "name": "비상 로그인·초대 — 시도가 너무 많을 때의 한 줄",
+      "code": "public/js/login.js#시도가 너무 많아요",
+      "figma": [
+        "25:689",
+        "118:60"
+      ],
+      "order": "Figma frames redrawn to today's screens first (2026-12-03), then the sentence and the lg button in code"
+    }
+  ],
+  "gaps": []
+}
