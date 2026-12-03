@@ -295,6 +295,17 @@
         "153:467"
       ],
       "order": "Figma frames first (2026-12-03), then the rows in read.css; before, the cards wrapped into two and one with no frame for it"
+    },
+    {
+      "name": "공 따라가기 — 안내 한 줄은 처음 3초만 (시작 · 3초 뒤 · 아랫줄 · 끝나기 직전)",
+      "code": "public/js/calibrate.js#NOTE_MS",
+      "figma": [
+        "28:211",
+        "28:224",
+        "28:238",
+        "28:252"
+      ],
+      "order": "Figma frames redrawn first (2026-12-03: the real zig-zag path, the note only at the start), then the three seconds in calibrate.js"
     }
   ],
   "gaps": []

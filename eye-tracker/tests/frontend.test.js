@@ -496,3 +496,47 @@ test('the child list draws "최근 측정" and the tiles from the list itself: o
   // every reload is the same single list request
   assert.doesNotMatch(src, /load\(\{/);
 });
+
+// Figma 28:211 (the note at the start) and 28:224 / 28:238 (no note). Seen in a browser: on the bottom
+// row the ball ran across the note for about a second, at 1024x768 and at 768x1024.
+test('the ball-following note is taken away after 3 seconds, before the ball reaches the bottom row', async (t) => {
+  const { runBallCalibration, CALIBRATION_NOTE_MS, CALIBRATION_SECONDS } = require('../public/js/calibrate.js');
+  const made = [];
+  const el = () => {
+    const e = { className: '', style: {}, on: new Set(), kids: [], append(...k) { e.kids.push(...k); }, appendChild(k) { e.kids.push(k); }, remove() { e.removed = true; } };
+    e.classList = { add: (c) => e.on.add(c) };
+    made.push(e);
+    return e;
+  };
+  const frames = [];
+  const before = { document: global.document, window: global.window, raf: global.requestAnimationFrame };
+  global.document = { createElement: el, querySelector: () => null, body: el() };
+  global.window = { innerWidth: 1024, innerHeight: 768 };
+  global.requestAnimationFrame = (fn) => frames.push(fn);
+  t.after(() => { global.document = before.document; global.window = before.window; global.requestAnimationFrame = before.raf; });
+
+  const fastest = Math.min(...Object.values(CALIBRATION_SECONDS));
+  const t0 = performance.now();
+  const done = runBallCalibration({ recordScreenPosition() {} }, { seconds: fastest });
+  const note = made.find((e) => e.className === 'calib-note');
+  const step = (ms) => frames.shift()(t0 + ms);
+  step(100);
+  assert.ok(!note.on.has('gone'), 'the note is there at the start');
+  step(CALIBRATION_NOTE_MS - 100);
+  assert.ok(!note.on.has('gone'));
+  step(CALIBRATION_NOTE_MS + 100);
+  assert.ok(note.on.has('gone'), 'gone after 3 seconds');
+  assert.equal(CALIBRATION_NOTE_MS, 3000);
+  // The bottom row starts at waypoint 6 of 10; the fade (0.4s) is over well before that at any speed.
+  assert.ok(CALIBRATION_NOTE_MS + 400 < 0.6 * fastest * 1000);
+  step(fastest * 1000 + 100);
+  await done;
+
+  const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'app.css'), 'utf8');
+  assert.match(css, /\.calib-note \{[^}]*transition: opacity \.4s;[^}]*\}/);
+  assert.match(css, /\.calib-note\.gone \{ opacity: 0; \}/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ \.calib-note \{ transition: none; \} \}/);
+  const map = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'docs', 'figma-map.json'), 'utf8'));
+  const block = map.blocks.find((b) => b.code === 'public/js/calibrate.js#NOTE_MS');
+  assert.deepEqual(block && block.figma, ['28:211', '28:224', '28:238', '28:252']);
+});

@@ -22,6 +22,8 @@
 
   const SECONDS = { elementary: 12, middle: 10, high: 8 };
   const TRAIN_EVERY_MS = 60;
+  // The instruction is only for the start: later the ball runs along the bottom row, where the note sits.
+  const NOTE_MS = 3000;
 
   // webgazer: the global WebGazer object. Resolves when the ball has finished its path.
   function runBallCalibration(webgazer, { seconds }) {
@@ -46,6 +48,7 @@
         const progress = elapsed / total;
         const pos = ballPosition(progress, window.innerWidth, window.innerHeight);
         ball.style.transform = `translate(${pos.x}px, ${pos.y}px)`;
+        if (elapsed >= NOTE_MS) note.classList.add('gone');
         if (nowMs - lastTrain >= TRAIN_EVERY_MS) {
           lastTrain = nowMs;
           webgazer.recordScreenPosition(pos.x, pos.y, 'click');
@@ -61,7 +64,7 @@
     });
   }
 
-  const exported = { ballPosition, runBallCalibration, CALIBRATION_SECONDS: SECONDS };
+  const exported = { ballPosition, runBallCalibration, CALIBRATION_SECONDS: SECONDS, CALIBRATION_NOTE_MS: NOTE_MS };
   if (typeof module !== 'undefined' && module.exports) module.exports = exported;
   if (root) root.ReadingApp = Object.assign(root.ReadingApp || {}, exported);
 })(typeof window !== 'undefined' ? window : undefined);

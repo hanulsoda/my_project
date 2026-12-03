@@ -93,7 +93,9 @@ body.reading { background: #fff; overflow: hidden; }
 #passage .w.gaze-hit { background: #ffd43b; color: #000; border-radius: 6px; }
 .calib-overlay { position: fixed; inset: 0; background: #fff; z-index: 50; }
 .calib-ball { position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; border-radius: 50%; background: #e8590c; box-shadow: 0 0 0 6px rgba(232, 89, 12, 0.25); will-change: transform; }
-.calib-note { position: absolute; left: 0; right: 0; bottom: 24px; text-align: center; font-size: 1.4rem; color: var(--muted); margin: 0; }
+.calib-note { position: absolute; left: 0; right: 0; bottom: 24px; text-align: center; font-size: 1.4rem; color: var(--muted); margin: 0; transition: opacity .4s; }
+.calib-note.gone { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .calib-note { transition: none; } }
 
 /* Report */
 .report h1 { margin-bottom: 4px; }
