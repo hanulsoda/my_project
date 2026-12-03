@@ -3,6 +3,7 @@
    #passage-wrap or span.w, so the measured word boxes stay exactly as laid out by layout.js/fill.js. */
 
 body.reading { background: var(--surface-sunken); word-break: keep-all; }
+body.reading main { max-width: none; margin: 0; padding: 0; } /* the region wrapper adds no box of its own */
 
 /* ---- shared pieces ------------------------------------------------------------------------- */
 /* Child-size button (Figma: Button lg with a 64px height and a UI/24 label). */
@@ -75,10 +76,10 @@ button.xl:disabled, button.xl:disabled:hover {
 .setup-card fieldset { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-8); }
 .setup-card fieldset.inline { flex-direction: row; flex-wrap: wrap; column-gap: var(--space-24); row-gap: 0; }
 .setup-card fieldset.inline legend { margin-bottom: var(--space-8); }
-/* Choice: the whole row is the hit area, at least 44px tall; help text indented under the label. */
+/* Choice: the whole row is the hit area, at least 48px tall; help text indented under the label. */
 label.choice {
   display: grid; grid-template-columns: 20px 1fr; column-gap: var(--space-8); align-items: center;
-  min-height: 44px; padding: 0 var(--space-4); font-size: 16px; line-height: 1.6; color: var(--text); cursor: pointer;
+  min-height: 48px; padding: 0 var(--space-4); font-size: 16px; line-height: 1.6; color: var(--text); cursor: pointer;
 }
 label.choice input { width: 20px; height: 20px; min-height: 0; margin: 0; accent-color: var(--primary); }
 label.choice .choice-help { grid-column: 2; font-size: 14px; line-height: 1.5; color: var(--text-muted); padding-bottom: var(--space-4); }
@@ -89,7 +90,7 @@ label.select-field select {
 }
 /* 새 지문 from the academy pool: 다른 지문 보기 and its note; a student sees only the chosen title. */
 .pool-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-16); }
-.pool-actions button { min-height: 44px; font-size: 16px; }
+.pool-actions button { min-height: 48px; font-size: 16px; }
 .pool-note { flex: 1 1 200px; margin: 0; font-size: 14px; line-height: 1.5; color: var(--text-muted); }
 .student-passage {
   display: flex; flex-direction: column; gap: var(--space-4); margin: 0; padding: var(--space-12) var(--space-16);
@@ -122,7 +123,7 @@ label.select-field select {
 .obs-group { display: flex; flex-direction: column; align-items: center; gap: var(--space-8); }
 .obs-q { font-size: 16px; line-height: 1.5; color: var(--text); }
 .obs-options { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-8); }
-.obs-btn { min-height: 44px; min-width: 88px; padding: 0 var(--space-16); font-size: 16px; background: var(--surface); color: var(--accent); border: 2px solid var(--border-strong); }
+.obs-btn { min-height: 48px; min-width: 88px; padding: 0 var(--space-16); font-size: 16px; background: var(--surface); color: var(--accent); border: 2px solid var(--border-strong); }
 .obs-btn:hover { background: var(--primary-subtle); border-color: var(--accent); }
 .obs-btn[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: #fff; }
 .obs-msg { margin: 0; min-height: 1.5em; font-size: 14px; line-height: 1.5; color: var(--text-muted); }

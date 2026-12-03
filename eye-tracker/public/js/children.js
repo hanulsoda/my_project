@@ -1209,7 +1209,7 @@
       sheet.setAttribute('aria-modal', 'true');
       $('f-actor').focus();
     } else {
-      sheet.removeAttribute('role');
+      sheet.setAttribute('role', 'group');
       sheet.removeAttribute('aria-modal');
       $('audit-filter-open').focus();
     }

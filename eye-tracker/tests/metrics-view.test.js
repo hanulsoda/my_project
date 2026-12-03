@@ -308,7 +308,7 @@ test('report page: the aid banner exists and report.js fills it from aidNote', (
   assert.ok(html.indexOf('id="aid-banner"') > html.indexOf('id="ref-banner"'), 'after the 참고용 banner');
   const js = read('js/report.js');
   assert.match(js, /aidNote\(aid\)/);
-  assert.match(js, /reportTiles\(m, [^)]*aid\)/);
+  assert.match(js, /reportTiles\(m, [^)]*aid, other\)/);
   assert.match(js, /glanceSentence\(m, [^)]*aid\)/);
   assert.match(js, /aided:/);
 });
@@ -325,5 +325,25 @@ test('trendSentence: a session on a passage outside the trend says it is not one
   // A session that is one of the points is unchanged.
   assert.equal(trendSentence([r(1, 98), r(2, 104)], { referenceOnly: false, otherPassage: false }), trendSentence([r(1, 98), r(2, 104)], { referenceOnly: false }));
   const js = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'public', 'js', 'report.js'), 'utf8');
-  assert.match(js, /otherPassage: !data\.trend\.some\(\(p\) => p\.startedAt === startedAt\)/, 'report.js tells the sentence when this session is not in the trend');
+  assert.match(js, /const other = !data\.trend\.some\(\(p\) => p\.startedAt === startedAt\);[\s\S]*otherPassage: other,/, 'report.js tells the sentence when this session is not in the trend');
+});
+
+test('reportTiles: a record of another passage is not set beside the reference passage speed', () => {
+  for (const previous of [91.6, null]) {
+    const [wpm, ...rest] = reportTiles(lineOk, previous, 'none', true);
+    assert.equal(wpm.value, 99);
+    assert.equal(wpm.caption, '기준 지문이 아닌 글');
+    assert.deepEqual(rest, reportTiles(lineOk, previous).slice(1));
+  }
+  // A reading aid still says the aid: that is the stronger reason the record stands apart.
+  assert.equal(reportTiles(lineOk, 91.6, 'chunks', true)[0].caption, '읽기 도움을 켠 기록');
+  assert.deepEqual(reportTiles(lineOk, 91.6, 'none', false), reportTiles(lineOk, 91.6));
+});
+
+test('report.js: another passage is never called the first measurement, and its tile is told so', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'report.js'), 'utf8');
+  assert.match(src, /const other = !data\.trend\.some\(\(p\) => p\.startedAt === startedAt\);/);
+  assert.match(src, /reportTiles\(m, previous, aid, other\)/);
+  assert.match(src, /glanceSentence\(m, previous === null && !other, aid\)/);
+  assert.match(src, /otherPassage: other,/);
 });

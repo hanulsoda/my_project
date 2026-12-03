@@ -59,7 +59,9 @@
       "27:117",
       "27:289",
       "87:236",
-      "87:420"
+      "87:420",
+      "106:330",
+      "110:2"
     ]
   },
   "styles": {
@@ -191,6 +193,14 @@
         "106:330"
       ],
       "order": "Figma frame first (2026-12-03), then the sentence in code"
+    },
+    {
+      "name": "학부모 보고서 — 기준 지문이 아닌 글을 읽은 기록 (속도 칸 설명 · 추이 문장)",
+      "code": "public/js/metrics-view.js#기준 지문이 아닌 글",
+      "figma": [
+        "110:2"
+      ],
+      "order": "Figma frame first (2026-12-03), then the tile caption in code; the trend sentence of the same state was code first earlier that day and is recorded in the same frame"
     }
   ],
   "gaps": []

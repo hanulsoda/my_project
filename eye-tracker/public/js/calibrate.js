@@ -35,7 +35,7 @@
       note.className = 'calib-note';
       note.textContent = '공을 눈으로 따라가 보세요!';
       overlay.append(note, ball);
-      doc.body.appendChild(overlay);
+      (doc.querySelector('main') || doc.body).appendChild(overlay);
 
       const start = performance.now();
       const total = seconds * 1000;

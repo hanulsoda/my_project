@@ -16,7 +16,7 @@
 <!-- Site header, page head and tabs; hidden while the "준비됐나요?" screen is up (measure.js). -->
 <div id="topbar" class="dh-site-top-wrap">
   <div id="site-header"></div>
-  <div class="cd-wrap measure-head">
+  <section class="cd-wrap measure-head" aria-label="읽기 시선 기록">
     <div class="dh-ph">
       <div class="dh-ph-main">
         <p class="dh-ph-title"><span class="dh-ph-icon" data-icon="eye" data-icon-size="18" aria-hidden="true"></span>읽기 시선 기록</p>
@@ -29,7 +29,7 @@
       <a class="dh-ph-tab" href="/children.html#audit" hidden data-admin-only>활동 기록</a>
       <a class="dh-ph-tab on" href="/measure.html" aria-current="page">정확도 점검</a>
     </nav>
-  </div>
+  </section>
 </div>
 
 <main class="measure">
@@ -125,7 +125,7 @@
             <p class="ref-intro"><span class="badge warn dot">참고용</span><strong>시선이 어느 줄에 있었는지 확실하지 않은 측정이에요.</strong></p>
             <div class="ref-tile">
               <div class="ref-tile-head">분당 읽은 어절 수 <span class="badge warn dot">참고용</span></div>
-              <div class="ref-tile-value" aria-label="수치 없음">—</div>
+              <div class="ref-tile-value" role="img" aria-label="수치 없음">—</div>
               <div class="helper">측정 상태가 고르지 않아 수치를 보여 주지 않아요</div>
             </div>
             <ul class="dot-list">

@@ -42,7 +42,7 @@ body.dh-skin { margin: 0; font-family: var(--dh-font); background: var(--cd-bg);
 .dh-header { position: sticky; top: 0; z-index: 40; display: flex; align-items: center; justify-content: space-between; gap: 12px;
   height: var(--header-height); padding: 0 20px; background: rgba(255, 255, 255, .92); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
   border-bottom: 1px solid rgba(226, 232, 240, .9); box-shadow: 0 1px 3px rgba(15, 23, 42, .04); }
-.dh-brand { display: flex; align-items: center; gap: 9px; flex-shrink: 0; color: var(--ink-strong); text-decoration: none; letter-spacing: -.02em; }
+.dh-brand { display: flex; align-items: center; gap: 9px; flex-shrink: 0; min-height: 44px; color: var(--ink-strong); text-decoration: none; letter-spacing: -.02em; }
 .dh-brand-mark { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: #2563eb; color: #fff; box-shadow: 0 4px 10px rgba(37, 99, 235, .32); }
 .dh-brand-text { display: flex; flex-direction: column; line-height: 1.1; }
 .dh-brand-text b { font-size: 18.4px; font-weight: 800; color: var(--ink-strong); }
@@ -110,7 +110,7 @@ body.dh-skin { margin: 0; font-family: var(--dh-font); background: var(--cd-bg);
   color: var(--ink-sub); font-size: 12.5px; font-weight: 700; letter-spacing: .02em; cursor: pointer; }
 .dh-logout:hover { background: #fee2e2; color: #b91c1c; border-color: #fecaca; }
 /* Hamburger (.mobile-toggle) and the full-screen menu (.mobile-menu-overlay), admin_header.php values. */
-.dh-burger { display: none; flex-direction: column; justify-content: center; align-items: center; gap: 4px; flex: none; width: 42px; height: 42px; padding: 0;
+.dh-burger { display: none; flex-direction: column; justify-content: center; align-items: center; gap: 4px; flex: none; width: 44px; height: 44px; padding: 0;
   border: 1.5px solid var(--line); border-radius: 12px; background: #f8fafc; cursor: pointer; transition: background .3s, border-color .3s; }
 .dh-burger span { display: block; width: 20px; height: 2px; border-radius: 10px; background: var(--ink-strong); }
 .dh-m-menu { position: fixed; inset: 0; z-index: 100000; display: flex; flex-direction: column; padding: 78px 0 40px; overflow-y: auto; overscroll-behavior: contain;
@@ -151,16 +151,20 @@ body.dh-m-locked { overflow: hidden; }
 
 /* pin bar + breadcrumb */
 .dh-pin-bar { background: #fff; border-bottom: 1px solid #e5e7eb; }
-.dh-pin-inner { display: flex; align-items: center; gap: 6px; max-width: 1280px; margin: 0 auto; padding: 7px 20px; overflow-x: auto; }
+.dh-pin-inner { display: flex; align-items: center; gap: 6px; max-width: 1280px; margin: 0 auto; padding: 8px 20px; overflow-x: auto; }
 .dh-pin-inner::-webkit-scrollbar { height: 0; }
 .dh-pin-lab { flex: none; margin-right: 4px; font-size: 11px; font-weight: 700; letter-spacing: .02em; color: var(--ink-light); white-space: nowrap; }
-.dh-pin { flex: none; display: inline-flex; align-items: center; min-height: 26px; padding: 5px 12px; border: 1px solid transparent; border-radius: 999px;
+.dh-pin { position: relative; flex: none; display: inline-flex; align-items: center; min-height: 26px; padding: 5px 12px; border: 1px solid transparent; border-radius: 999px;
   color: #475569; font-size: 12.5px; font-weight: 600; line-height: 16px; text-decoration: none; white-space: nowrap; }
 .dh-pin:hover { background: #f1f5f9; color: #0f172a; }
+/* The pin keeps the academy site's 28px look; the invisible layer makes 44px of it pressable. It is placed from inside the pin's
+   1px border (26px + 9 + 9) and must end at the strip's 8px padding, which clips. */
+.dh-pin::after { content: ""; position: absolute; inset: -9px 0; }
 .dh-crumb-bar { background: #fff; border-bottom: 1px solid #f4f4f5; }
 .dh-crumb { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; max-width: 1280px; margin: 0 auto; padding: 13.6px 20px; font-size: 13px; line-height: 19px; color: #71717a; }
-.dh-crumb a { display: inline-flex; align-items: center; gap: 5.6px; margin: 0 -5.6px; padding: 0 5.6px; border-radius: 5px; color: #71717a; text-decoration: none; }
+.dh-crumb a { position: relative; display: inline-flex; align-items: center; gap: 5.6px; margin: 0 -5.6px; padding: 0 5.6px; border-radius: 5px; color: #71717a; text-decoration: none; }
 .dh-crumb a:hover { color: #2563eb; background: #eff6ff; }
+.dh-crumb a::after { content: ""; position: absolute; inset: -12.5px -1px; } /* 19px of text, 44px pressable; 홈 is 42px wide */
 .dh-sep { color: #d4d4d8; font-size: 12.8px; }
 .dh-crumb-current { color: #18181b; font-weight: 700; }
 
@@ -178,7 +182,7 @@ body.dh-m-locked { overflow: hidden; }
 .dh-ph-tab:hover { color: var(--cd-ink); }
 .dh-ph-tab.on { color: var(--cd-acc); font-weight: 700; border-bottom-color: var(--cd-acc); }
 
-.cd-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 14px; border: 1px solid var(--cd-line); border-radius: var(--cd-r-sm);
+.cd-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 14px; border: 1px solid var(--cd-line); border-radius: var(--cd-r-sm);
   background: #fff; color: var(--cd-ink); font-size: 13.5px; font-weight: 700; line-height: 1.2; text-decoration: none; white-space: nowrap; cursor: pointer; }
 .cd-btn .dh-ico { color: var(--cd-ink-3); }
 .cd-btn:hover { border-color: #d5dae3; background: #f8fafc; }
@@ -228,10 +232,10 @@ body.dh-m-locked { overflow: hidden; }
 .cd-who { font-size: 15px; font-weight: 800; color: var(--cd-ink); white-space: nowrap; }
 
 .cd-form label, .cd-label { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 700; color: var(--cd-ink-2); }
-.cd-input, .cd-form input:not([type="checkbox"]):not([type="radio"]), .cd-form select { width: 100%; height: 40px; padding: 0 12px; border: 1px solid var(--cd-line); border-radius: var(--cd-r-sm);
+.cd-input, .cd-form input:not([type="checkbox"]):not([type="radio"]), .cd-form select { width: 100%; height: 44px; padding: 0 12px; border: 1px solid var(--cd-line); border-radius: var(--cd-r-sm);
   background: #fff; color: var(--cd-ink); font-size: 14px; }
 .cd-form input[aria-invalid="true"] { border: 2px solid var(--cd-bad); }
-.cd-check { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; color: var(--cd-ink-2); font-size: 14px; cursor: pointer; }
+.cd-check { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: var(--cd-ink-2); font-size: 14px; cursor: pointer; }
 .cd-check input { width: 18px; height: 18px; margin: 0; accent-color: var(--cd-acc); }
 
 .cd-empty { padding: 40px 24px; background: #fff; border: 1px dashed #d5dae3; border-radius: var(--cd-r); color: var(--cd-ink-3); text-align: center; }
@@ -251,7 +255,7 @@ body.dh-m-locked { overflow: hidden; }
 }
 @media (max-width: 768px) {
   :root { --header-height: 55px; }
-  .dh-pin-inner { padding: 6px 12px; }
+  .dh-pin-inner { padding: 8px 12px; }
   .dh-pin-lab { display: none; }
 }
 @media (max-width: 480px) {

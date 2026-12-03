@@ -61,9 +61,11 @@
     // 참고용: the current session is left out of the trend; reliable: it is the last point.
     const points = reportTrend(data.trend, { startedAt, referenceOnly: ref });
     const previous = previousReliableWpm(data.trend, startedAt);
-    const tiles = ref ? null : reportTiles(m, previous, aid);
+    // The trend holds only records of the reference text, so a session missing from it read something else.
+    const other = !data.trend.some((p) => p.startedAt === startedAt);
+    const tiles = ref ? null : reportTiles(m, previous, aid, other);
     if (tiles) {
-      $('glance-text').textContent = glanceSentence(m, previous === null, aid);
+      $('glance-text').textContent = glanceSentence(m, previous === null && !other, aid);
       $('tiles').replaceChildren(...tiles.map(tile), noteTile());
       renderLineMap(m);
     } else if (!ref) {
@@ -77,7 +79,7 @@
 
     $('trend').replaceChildren(trendChart(points, { width: 318, height: 190, gridSteps: 3, valueLabels: true, legend: false }));
     $('trend-text').textContent = trendSentence(points, {
-      referenceOnly: ref, aided: Boolean(note), otherPassage: !data.trend.some((p) => p.startedAt === startedAt),
+      referenceOnly: ref, aided: Boolean(note), otherPassage: other,
     });
     $('status').hidden = true;
     $('content').hidden = false;

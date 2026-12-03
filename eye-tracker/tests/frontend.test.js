@@ -444,7 +444,7 @@ test('smoke: read.html finish screen observation block is teacher-only; PATCH ha
   const fin = fnBody(js, 'function showFinishObservation(res)');
   assert.match(fin, /buildObservationControl\(null, async \(values\) => \(await api\.patch\(`\/api\/sessions\/\$\{res\.id\}`, \{ observation: values \}, \{ noRedirect: true \}\)\)\.observation, \{ failHint: finishFailHint \}\)/);
   assert.match(js, /const finishFailHint = \(err\) => \(err && err\.status === 401 \? '로그인이 끝났으면 아이 기록 카드에서 적을 수 있어요\.' : ''\);/);
-  assert.match(read('css/read.css'), /\.obs-btn \{[^}]*min-height: 44px/);
+  assert.match(read('css/read.css'), /\.obs-btn \{[^}]*min-height: 48px/);
 });
 
 test('smoke: the finish screen shows before the staff add-on, and a throw in the add-on only hides it', () => {

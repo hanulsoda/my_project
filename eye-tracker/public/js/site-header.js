@@ -566,7 +566,7 @@
     const d = drawer();
     const header = el('header', { class: 'dh-header' }, brand, nav, cmdk, el('div', { class: 'dh-user' }, user, out), d.btn);
     const pinInner = el('div', { class: 'dh-pin-inner' });
-    const pins = el('div', { class: 'dh-pin-bar', hidden: true }, pinInner);
+    const pins = el('nav', { class: 'dh-pin-bar', 'aria-label': '자주 쓰는 메뉴', hidden: true }, pinInner);
     const crumbHome = el('a', { href: siteUrl(ROLE_VIEW.admin.home) }, icon('house', 14), el('span', {}, '홈'));
     const crumbCur = el('span', { class: 'dh-crumb-current', 'aria-current': 'page' }, crumb);
     const crumbs = el('nav', { class: 'dh-crumb-bar', 'aria-label': '현재 위치' },

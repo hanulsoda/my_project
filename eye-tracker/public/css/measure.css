@@ -24,7 +24,7 @@
 /* Help (도움말 1440 frame, placed under the prepare card) */
 .help { margin-top: var(--space-48); }
 .help-title { font-size: 32px; line-height: 1.3; margin: 0; }
-.help-sub { margin-top: var(--space-4) !important; font-size: 18px; line-height: 1.6; color: var(--text-muted); }
+.help-sub { margin-top: var(--space-4) !important; font-size: 18px; line-height: 1.6; color: var(--gray-600); }
 .help-grid { display: grid; grid-template-columns: 1.6fr 1fr; gap: var(--space-24); margin-top: var(--space-24); align-items: start; }
 .help-col { display: flex; flex-direction: column; gap: var(--space-24); min-width: 0; }
 .help-card { margin: 0; display: flex; flex-direction: column; gap: var(--space-16); padding: var(--space-24); }

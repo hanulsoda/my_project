@@ -99,18 +99,20 @@
   // latest earlier reliable WPM (null: this is the first record). Each tile has an `area` so the
   // page can lay them out differently on a phone and on A4. Null when the session has no tiles of
   // this kind (참고용, failed, legacy word-level).
-  function wpmTile(m, previousWpm, aid) {
+  function wpmTile(m, previousWpm, aid, otherPassage) {
     const label = '분당 읽은 어절 수';
     if (isPaced(aid)) return { area: 'wpm', label, value: NO_FIGURE, caption: '속도 띠를 켜서 표시하지 않습니다' };
     let caption = '읽기 도움을 켠 기록';
-    if (!isAided(aid)) caption = previousWpm === null || previousWpm === undefined ? '첫 번째 측정' : `지난 측정 ${Math.round(previousWpm)}`;
+    // `previousWpm` is a reference-passage speed: it is not set beside a record of another passage.
+    if (!isAided(aid) && otherPassage) caption = '기준 지문이 아닌 글';
+    else if (!isAided(aid)) caption = previousWpm === null || previousWpm === undefined ? '첫 번째 측정' : `지난 측정 ${Math.round(previousWpm)}`;
     return { area: 'wpm', label, value: Math.round(m.wpm), unit: '어절/분', caption };
   }
 
-  function reportTiles(m, previousWpm, aid = 'none') {
+  function reportTiles(m, previousWpm, aid = 'none', otherPassage = false) {
     if (!isLineFormat(m) || isReferenceOnly(m) || isFailed(m)) return null;
     return [
-      wpmTile(m, previousWpm, aid),
+      wpmTile(m, previousWpm, aid, otherPassage),
       { area: 'done', label: '끝까지 읽음', value: m.completed ? '예' : '아니요',
         caption: m.completed ? '마지막 줄까지 읽음' : '마지막 줄까지 읽지 않음' },
       { area: 'lines', label: '읽은 줄 수 / 전체 줄 수', value: `${m.linesRead} / ${m.totalLines}`, unit: '줄',

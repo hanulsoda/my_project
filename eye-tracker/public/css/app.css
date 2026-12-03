@@ -38,10 +38,10 @@ a { color: var(--accent); }
 
 label { display: inline-flex; flex-direction: column; gap: 2px; font-size: 0.85rem; color: var(--muted); }
 input, select, button, .btn { font: inherit; }
-input, select { padding: 8px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); min-height: 40px; }
+input, select { padding: 8px 10px; border: 1px solid var(--border-strong); border-radius: var(--radius-md); background: var(--surface); color: var(--ink); min-height: 44px; }
 button, .btn {
   display: inline-flex; align-items: center; justify-content: center;
-  padding: 8px 16px; min-height: 40px; border-radius: var(--radius-md); border: 1px solid var(--accent); font-weight: 700;
+  padding: 8px 16px; min-height: 44px; border-radius: var(--radius-md); border: 1px solid var(--accent); font-weight: 700;
   background: var(--accent); color: var(--accent-ink); cursor: pointer; text-decoration: none;
 }
 button:hover, .btn:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
