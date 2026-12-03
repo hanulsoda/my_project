@@ -328,3 +328,5 @@ python -m playwright install --with-deps chromium
 접근성 테스트(`tests/e2e/test_accessibility.py`: 모든 화면을 axe-core로 WCAG 2.1 A/AA 점검, 컴퓨터·휴대폰 폭)는 `AXE_JS`에 axe-core 파일 경로를 알려 줄 때만 돕니다(파일 맨 위 설명 참고).
 
 GitHub에 올릴 때마다 같은 테스트가 자동으로 돕니다(`.github/workflows/tests.yml`, ffmpeg·php·브라우저·axe-core도 설치해 빠짐없이). 결과는 GitHub 저장소의 **Actions** 탭과 커밋 옆 표시(초록 ✓ / 빨강 ✗)에서 봅니다.
+
+`eye-tracker/` 폴더(읽기 시선 기록 프로그램)의 테스트도 올릴 때마다 함께 돕니다. 같은 파일의 `eye-tracker` 작업이 Node 22와 php를 설치하고 그 폴더에서 `npm ci`, `npm test`를 실행합니다(php가 없으면 일부 테스트가 건너뛰어지므로 함께 설치). 직접 돌리려면 `cd eye-tracker && npm ci && npm test`.
