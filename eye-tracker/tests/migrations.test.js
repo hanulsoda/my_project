@@ -243,3 +243,20 @@ test('migration adds read_sessions.aid on an old-schema database and is idempote
     again.close();
   });
 });
+
+test('migration adds observation_json on an old-schema database and is idempotent', () => {
+  const fresh = openDb(':memory:');
+  assert.ok(cols(fresh, 'read_sessions').includes('observation_json'));
+  fresh.close();
+  withOldDb((file) => {
+    const db = openDb(file);
+    assert.ok(cols(db, 'read_sessions').includes('observation_json'));
+    assert.equal(db.prepare('SELECT observation_json FROM read_sessions').get().observation_json, null);
+    db.prepare("UPDATE read_sessions SET observation_json = '{\"completed\":true}'").run();
+    db.close();
+    const again = openDb(file);
+    assert.equal(cols(again, 'read_sessions').filter((c) => c === 'observation_json').length, 1);
+    assert.equal(again.prepare('SELECT observation_json FROM read_sessions').get().observation_json, '{"completed":true}');
+    again.close();
+  });
+});

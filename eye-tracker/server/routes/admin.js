@@ -5,6 +5,9 @@ const { sha256Hex } = require('../auth');
 const { disableUser, enableUser } = require('../admin-cli');
 const { audit } = require('../audit');
 const { NOT_FOUND } = require('./children');
+const { toCsv } = require('../csv');
+const { getPassage } = require('../passages');
+const { fieldSummary, fieldRows } = require('../validation');
 
 const RESET_TTL_MS = 24 * 60 * 60 * 1000;
 const AUDIT_DEFAULT_LIMIT = 100;
@@ -51,6 +54,9 @@ function createAdminRouter({ db, now, config = {} }) {
     audit: db.prepare(
       `SELECT a.id, a.at, a.actor_user_id, u.email AS actor_email, a.action, a.target, a.detail
        FROM audit_log a LEFT JOIN users u ON u.id = a.actor_user_id ORDER BY a.id DESC LIMIT ?`),
+    fieldSessions: db.prepare(
+      `SELECT child_id, passage_id, kind, started_at, screen_w, screen_h, aid,
+              metrics_json, calibration_json, observation_json FROM read_sessions`),
   };
 
   const router = express.Router();
@@ -141,6 +147,48 @@ function createAdminRouter({ db, now, config = {} }) {
       target: r.target,
       detail: r.detail,
     })));
+  });
+
+  // Rows for the field-validation summary and download: every session of every child, raw stored
+  // metrics (the director's figures are deliberately not hidden by the quality rule). Unparseable
+  // metrics -> null (counted as legacy); no samples, words, ids or notes are read.
+  const parse = (json) => {
+    if (!json) return null;
+    try { return JSON.parse(json); } catch { return null; }
+  };
+  const fieldInput = () => q.fieldSessions.all().map((r) => ({
+    childId: r.child_id,
+    startedAt: r.started_at,
+    screen: { w: r.screen_w, h: r.screen_h },
+    kind: r.kind,
+    level: getPassage(r.passage_id)?.level ?? null,
+    aid: r.aid ?? 'none',
+    metrics: parse(r.metrics_json),
+    calibration: parse(r.calibration_json),
+    observation: parse(r.observation_json),
+  }));
+
+  router.get('/field-summary', (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json(fieldSummary(fieldInput()));
+  });
+
+  const FIELD_HEADER = [
+    'child_no', 'date', 'screen_w', 'screen_h', 'kind', 'level', 'aid', 'quality', 'reliable', 'issues',
+    'lines_total', 'lines_read', 'completed', 'regressions', 'skipped', 'wpm', 'duration_sec',
+    'check_err_px', 'check_verr_px', 'check_passed', 'check_attempts', 'posture_face_w',
+    'obs_completed', 'obs_jumps', 'agreement',
+  ];
+  router.get('/field-data.csv', (req, res) => {
+    const rows = fieldRows(fieldInput()).map((r) => FIELD_HEADER.map((k) => r[k]));
+    // No child, session or passage identifiers in the log: who exported, and how many rows.
+    audit(db, now, req.user.id, 'director.field_export', 'field-data', `rows=${rows.length}`);
+    res.set({
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': 'attachment; filename="field-data.csv"',
+      'Cache-Control': 'no-store',
+    });
+    res.send(toCsv([FIELD_HEADER, ...rows]));
   });
 
   return router;

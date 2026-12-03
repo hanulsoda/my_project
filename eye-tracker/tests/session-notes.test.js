@@ -38,7 +38,7 @@ test('session notes', async (t) => {
   await t.test('sets a note and returns it; detail and list show it to the owner', async () => {
     const res = await patch(cookieA, { note: '  오전, 안경 벗고 읽음  ' });
     assert.equal(res.status, 200);
-    assert.deepEqual(await res.json(), { id: Number(sid), note: '  오전, 안경 벗고 읽음  ' });
+    assert.deepEqual(await res.json(), { id: Number(sid), note: '  오전, 안경 벗고 읽음  ', observation: null });
     assert.equal(noteOf(), '  오전, 안경 벗고 읽음  ');
     assert.equal((await (await call(srv, 'GET', `/api/sessions/${sid}`, cookieA)).json()).note, '  오전, 안경 벗고 읽음  ');
     const list = await (await call(srv, 'GET', `/api/children/${child.id}/sessions`, cookieA)).json();
@@ -53,7 +53,7 @@ test('session notes', async (t) => {
       await patch(cookieA, { note: 'again' });
       const res = await patch(cookieA, { note: cleared });
       assert.equal(res.status, 200, JSON.stringify(cleared));
-      assert.deepEqual(await res.json(), { id: Number(sid), note: null });
+      assert.deepEqual(await res.json(), { id: Number(sid), note: null, observation: null });
       assert.equal(noteOf(), null, 'stored as NULL');
     }
   });

@@ -51,7 +51,8 @@ CREATE TABLE IF NOT EXISTS read_sessions (
   metrics_json TEXT NOT NULL,
   note         TEXT,
   calibration_json TEXT,
-  aid          TEXT
+  aid          TEXT,
+  observation_json TEXT
 );
 CREATE INDEX IF NOT EXISTS read_sessions_child ON read_sessions(child_id);
 CREATE TABLE IF NOT EXISTS share_links (
@@ -113,6 +114,8 @@ function migrate(db) {
   // 읽기 도움 used for the reading: 'none' | 'chunks' | 'pace' | 'both' (routes/sessions.js validateAid), or NULL
   // for rows that predate it (read as 'none').
   addColumn('read_sessions', 'aid', 'TEXT');
+  // Teacher's observation of the reading ({completed, jumps, at}), or NULL (routes/sessions.js validateObservation).
+  addColumn('read_sessions', 'observation_json', 'TEXT');
   // invites predate the id handle (the token must never be exposed): number the old rows by rowid.
   addColumn('invites', 'id', 'INTEGER');
   db.exec('UPDATE invites SET id = rowid WHERE id IS NULL');

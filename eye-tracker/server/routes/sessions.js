@@ -74,6 +74,24 @@ function validateAid(raw, isStudent) {
   return AIDS.includes(raw) ? raw : 'none';
 }
 
+// Teacher's observation of one reading: null (clear) or exactly {completed: true|false|null,
+// jumps: 'none'|'some'|null}. A missing key counts as null only when the other key is present; any
+// other key or value type is an error. Returns {value} (null when nothing is left to store) or {error}.
+const OBS_KEYS = ['completed', 'jumps'];
+function validateObservation(raw) {
+  if (raw === null) return { value: null };
+  const bad = { error: "observation must be null or {completed: true|false|null, jumps: 'none'|'some'|null}" };
+  if (!isObj(raw)) return bad;
+  const keys = Object.keys(raw);
+  if (!keys.length || !keys.every((k) => OBS_KEYS.includes(k))) return bad;
+  const completed = raw.completed === undefined ? null : raw.completed;
+  const jumps = raw.jumps === undefined ? null : raw.jumps;
+  if (completed !== null && typeof completed !== 'boolean') return bad;
+  if (jumps !== null && jumps !== 'none' && jumps !== 'some') return bad;
+  return { value: completed === null && jumps === null ? null : { completed, jumps } };
+}
+const parseObservation = (json) => (json ? JSON.parse(json) : null);
+
 // Returns {error} for a malformed upload, else the normalised values (only known fields are kept).
 // A passage shown as pages sends `page` (0..MAX_PAGE, default 0) on words and samples: words in
 // page order, every line of a later page after the lines of earlier pages, samples only on pages
@@ -156,11 +174,16 @@ function createSessionsRouters({ db, now }) {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ),
     listByChild: db.prepare(
-      'SELECT id, passage_id, kind, started_at, metrics_json, note, calibration_json, aid FROM read_sessions WHERE child_id = ? ORDER BY started_at, id',
+      'SELECT id, passage_id, kind, started_at, metrics_json, note, calibration_json, aid, observation_json FROM read_sessions WHERE child_id = ? ORDER BY started_at, id',
     ),
     get: db.prepare(
       `SELECT s.*, c.teacher_id FROM read_sessions s JOIN children c ON c.id = s.child_id
        WHERE s.id = ? AND (c.teacher_id = ? OR ? = 1)`,
+    ),
+    getObservation: db.prepare('SELECT note, observation_json FROM read_sessions WHERE id = ?'),
+    setObservation: db.prepare(
+      `UPDATE read_sessions SET observation_json = ?
+       WHERE id = ? AND child_id IN (SELECT id FROM children WHERE (teacher_id = ? OR ? = 1))`,
     ),
     setNote: db.prepare(
       `UPDATE read_sessions SET note = ?
@@ -227,6 +250,7 @@ function createSessionsRouters({ db, now }) {
       note: r.note ?? null,
       calibration: parseCalibration(r.calibration_json),
       aid: r.aid ?? 'none',
+      observation: parseObservation(r.observation_json),
     })));
   });
 
@@ -250,6 +274,7 @@ function createSessionsRouters({ db, now }) {
       note: r.note ?? null,
       calibration: parseCalibration(r.calibration_json),
       aid: r.aid ?? 'none',
+      observation: parseObservation(r.observation_json),
     });
   });
 
@@ -260,15 +285,30 @@ function createSessionsRouters({ db, now }) {
     const r = id === null ? undefined : q.ownSession.get(id, ...scopeOf(req)); // ownership only, no payload load
     if (!r) return res.status(404).json(NOT_FOUND);
     const body = req.body ?? {};
-    if (!Object.hasOwn(body, 'note')) return res.status(400).json({ error: 'note is required (a string, or null to clear)' });
-    const { note } = body;
-    if (note !== null && (typeof note !== 'string' || note.length > MAX_NOTE_LEN)) {
-      return res.status(400).json({ error: `note must be a string up to ${MAX_NOTE_LEN} chars, or null to clear` });
+    const hasNote = Object.hasOwn(body, 'note');
+    const hasObs = Object.hasOwn(body, 'observation');
+    if (!hasNote && !hasObs) return res.status(400).json({ error: 'note or observation is required (note: a string, observation: an object; null clears either)' });
+    // Validate everything before writing anything.
+    let noteValue;
+    if (hasNote) {
+      const { note } = body;
+      if (note !== null && (typeof note !== 'string' || note.length > MAX_NOTE_LEN)) {
+        return res.status(400).json({ error: `note must be a string up to ${MAX_NOTE_LEN} chars, or null to clear` });
+      }
+      noteValue = note === null || note.trim() === '' ? null : note;
     }
-    const value = note === null || note.trim() === '' ? null : note;
-    q.setNote.run(value, r.id, ...scopeOf(req));
-    auditCrossWrite(db, now, req, r.teacher_id, 'session.note', `session:${r.id}`);
-    res.json({ id: r.id, note: value });
+    let obsValue;
+    if (hasObs) {
+      const v = validateObservation(body.observation);
+      if (v.error) return res.status(400).json({ error: v.error });
+      obsValue = v.value === null ? null : { ...v.value, at: now() };
+    }
+    if (hasNote) q.setNote.run(noteValue, r.id, ...scopeOf(req));
+    if (hasObs) q.setObservation.run(obsValue === null ? null : JSON.stringify(obsValue), r.id, ...scopeOf(req));
+    if (hasNote) auditCrossWrite(db, now, req, r.teacher_id, 'session.note', `session:${r.id}`);
+    if (hasObs) auditCrossWrite(db, now, req, r.teacher_id, 'session.observation', `session:${r.id}`);
+    const cur = q.getObservation.get(r.id);
+    res.json({ id: r.id, note: cur.note ?? null, observation: parseObservation(cur.observation_json) });
   });
 
   // Recomputes the metrics of a stored session with the current analysis (e.g. rows stored with the
@@ -288,4 +328,4 @@ function createSessionsRouters({ db, now }) {
   return { childSessions, sessions };
 }
 
-module.exports = { createSessionsRouters, validateCalibration, validateAid };
+module.exports = { createSessionsRouters, validateCalibration, validateAid, validateObservation };
