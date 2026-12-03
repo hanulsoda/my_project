@@ -25,3 +25,22 @@ jobs:
       - run: python -m pytest -q -rs
         env:
           AXE_JS: ${{ runner.temp }}/axe/node_modules/axe-core/axe.min.js
+
+  # eye-tracker(읽기 시선 기록)의 Node 테스트: eye-tracker 폴더에서 npm test
+  eye-tracker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: eye-tracker
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: eye-tracker/package-lock.json
+      # php: 학원 사이트 쪽 PHP 검사와 지문 내보내기 테스트 (없으면 건너뜀)
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends php-cli php-sqlite3 php-mbstring
+      - run: npm ci
+      - run: npm test
