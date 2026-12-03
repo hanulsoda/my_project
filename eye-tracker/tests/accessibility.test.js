@@ -112,7 +112,23 @@ test('small grey text on the grey page background reaches 4.5:1', () => {
   };
   const bg = token('--cd-bg');
   assert.equal(contrast('#000000', '#ffffff'), 21);
-  for (const [what, colour] of [['읽기 도움 label', colourOf(teacher, '.t-aid-field label')], ['정확도 점검 help line', colourOf(measure, '.help-sub')]]) {
+  const onPage = [
+    ['읽기 도움 label', colourOf(teacher, '.t-aid-field label')],
+    ['정확도 점검 help line', colourOf(measure, '.help-sub')],
+    ['정확도 점검 result sub line', colourOf(measure, '.muted-text')],
+    ['정확도 점검 "복사할 결과 보기"', colourOf(measure, '.copy-details')],
+    ['정확도 점검 "자동 복사가 막혔어요" line', colourOf(measure, '.copy-msg')],
+  ];
+  // The 지점별 오차 table head sits on its own tint.
+  const th = colourOf(measure, '#per-target th');
+  const tint = token('--surface-muted');
+  assert.ok(contrast(th, tint) >= 4.5, `table head: ${th} on ${tint} is ${contrast(th, tint).toFixed(2)}:1`);
+  // The verdict sentence sits on white or, for the current verdict, on one of three tints.
+  const verdict = colourOf(measure, '.verdict p');
+  for (const name of ['--success-subtle', '--warning-subtle', '--danger-subtle']) {
+    assert.ok(contrast(verdict, token(name)) >= 4.5, `verdict text: ${verdict} on ${name} ${token(name)} is ${contrast(verdict, token(name)).toFixed(2)}:1`);
+  }
+  for (const [what, colour] of onPage) {
     assert.ok(contrast(colour, bg) >= 4.5, `${what}: ${colour} on ${bg} is ${contrast(colour, bg).toFixed(2)}:1`);
   }
 });
@@ -144,4 +160,35 @@ test('a name is only given to elements that can carry one', () => {
   assert.match(js, /sheet\.setAttribute\('role', 'group'\);/, 'closing the phone sheet puts the group role back');
   assert.doesNotMatch(js, /sheet\.removeAttribute\('role'\)/);
   assert.match(read('measure.html'), /<div class="ref-tile-value" role="img" aria-label="수치 없음">—<\/div>/);
+});
+
+test('정확도 점검: the running and result screens found by the second browser audit', () => {
+  const html = read('measure.html');
+  const js = read('js/measure.js');
+  // "복사할 결과 보기" is one line of 14px text: its line is made 44px tall so it can be pressed.
+  assert.ok(px(measure, '.copy-details summary', 'line-height') >= 44);
+  assert.match(html, /<textarea id="result-text" readonly rows="14" aria-label="복사할 결과"><\/textarea>/);
+  // "준비됐나요?" sits outside <main> (the camera preview must not cover it), so it is a named region of its own.
+  assert.match(html, /<section id="s-ready" class="screen" aria-labelledby="ready-title" hidden>\s*<div class="card">\s*<h1 id="ready-title">준비됐나요\?<\/h1>/);
+  // The nine-dot layer carries sentences and a progress bar: inside <main>, and the bar has a name.
+  assert.match(js, /\(document\.querySelector\('main'\) \|\| document\.body\)\.appendChild\(overlay\)/);
+  assert.match(js, /role: 'progressbar', 'aria-label': '점검 진행'/);
+  // The camera preview the gaze library puts on <body> is a picture only: kept out of the reading order.
+  assert.match(js, /getElementById\('webgazerVideoContainer'\)[\s\S]{0,80}setAttribute\('aria-hidden', 'true'\)/);
+});
+
+test('비상 로그인·초대: the Figma lg button, and a sentence instead of a code when there were too many tries', () => {
+  assert.ok(px(app, 'button.lg', 'min-height') >= 48);
+  // Figma's lg button is exactly 48px: one line of text, its padding and the 1px border must not push it past that.
+  const lg = app.get('button.lg');
+  const rem = Number(/font-size:\s*([\d.]+)rem/.exec(lg)[1]);
+  const padV = Number(/padding:\s*([\d.]+)px [\d.]+px/.exec(lg)[1]);
+  assert.match(app.get('body'), /line-height:\s*1\.5/);
+  assert.ok(rem * 16 * 1.5 + 2 * padV + 2 <= 48, `a one-line lg button is ${rem * 16 * 1.5 + 2 * padV + 2}px tall`);
+  assert.match(read('login.html'), /<button type="submit" class="lg">로그인<\/button>/);
+  assert.match(read('invite.html'), /<button type="submit" class="lg">계정 만들기<\/button>/);
+  // The server answers 429 { error: 'too_many_attempts' }; the page used to print that word as it came.
+  const sentence = /err\.status === 429\) [^;]*'시도가 너무 많아요\. 잠시 뒤 다시 해 주세요\.'/;
+  assert.match(read('js/login.js'), sentence);
+  assert.match(read('js/invite.js'), sentence);
 });

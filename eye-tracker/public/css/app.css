@@ -49,7 +49,7 @@ button.secondary, .btn.secondary { background: var(--surface); color: var(--acce
 button.secondary:hover, .btn.secondary:hover { background: var(--primary-subtle); border-color: var(--accent); }
 button.ghost, .btn.ghost { background: transparent; border-color: transparent; color: var(--accent); }
 button.ghost:hover, .btn.ghost:hover { background: var(--primary-subtle); border-color: transparent; }
-button.lg, .btn.lg { min-height: 48px; padding: 12px 24px; font-size: 1.05rem; }
+button.lg, .btn.lg { min-height: 48px; padding: 10px 24px; font-size: 1.05rem; }
 button.danger { background: var(--surface); color: var(--danger); border-color: var(--danger); }
 button.danger:hover { background: var(--danger-subtle); border-color: var(--danger); }
 button:disabled, .btn[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }

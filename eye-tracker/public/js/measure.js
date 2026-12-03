@@ -60,6 +60,9 @@
       throw new Error(window.ReadingApp.cameraErrorMessage(err));
     }
     wg.showVideoPreview(true).showPredictionPoints(false);
+    // The preview box the library puts on <body> is a picture only: kept out of the reading order.
+    const preview = document.getElementById('webgazerVideoContainer');
+    if (preview) preview.setAttribute('aria-hidden', 'true');
   }
 
   async function onStart() {
@@ -94,9 +97,9 @@
         h('p', { class: 'step-title' }, '주황색 점의 한가운데를 계속 바라보세요'),
         h('p', { class: 'step-sub' }, '점이 다음 위치로 옮겨 가면 눈으로 따라가세요. 고개는 움직이지 않아요.'),
         count,
-        h('div', { class: 'step-bar', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': targets.length }, bar)),
+        h('div', { class: 'step-bar', role: 'progressbar', 'aria-label': '점검 진행', 'aria-valuemin': 0, 'aria-valuemax': targets.length }, bar)),
       h('div', { class: 'step-foot' }, legend, stop));
-    document.body.appendChild(overlay);
+    (document.querySelector('main') || document.body).appendChild(overlay);
     const all = [];
     try {
       for (let i = 0; i < targets.length; i++) {
