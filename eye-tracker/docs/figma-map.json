@@ -245,18 +245,47 @@
         "140:769"
       ],
       "order": "code first (earlier), recorded in Figma from the code on 2026-12-03"
-    }
-  ],
-  "gaps": [
+    },
     {
       "name": "읽기 준비 화면 — 새 지문을 학원 지문 풀에서 고르기 (수준, 지문 고르기, 다른 지문 보기)",
       "code": "public/read.html#level-field",
-      "why": "code first (2026-11, before the rule); found missing from Figma on 2026-12-03 when the setup screen was compared with its frames"
+      "figma": [
+        "148:910"
+      ],
+      "order": "code first (2026-11, before the rule); found missing from Figma on 2026-12-03 and recorded in Figma from the code the same day"
     },
     {
       "name": "읽기 준비 화면 — 학생에게 보이는 \"오늘 읽을 글\" 한 줄",
       "code": "public/read.html#student-passage",
-      "why": "code first (2026-11, before the rule); found missing from Figma on 2026-12-03"
+      "figma": [
+        "148:975"
+      ],
+      "order": "code first (2026-11, before the rule); found missing from Figma on 2026-12-03 and recorded in Figma from the code the same day"
+    },
+    {
+      "name": "읽기 준비 화면 — 시작하지 못한 이유 한 줄 (화면이 작음 등, 단추 위)",
+      "code": "public/read.html#setup-error",
+      "figma": [
+        "148:845"
+      ],
+      "order": "code first (earlier); the old frame showed a warning box beside the button, redrawn in Figma from the code on 2026-12-03"
+    },
+    {
+      "name": "읽기 화면 — 보호자 동의일이 없을 때의 안내 카드",
+      "code": "public/read.html#s-consent",
+      "figma": [
+        "149:790"
+      ],
+      "order": "code first (earlier); the old frame showed the setup screen with its choices switched off, redrawn in Figma from the code on 2026-12-03"
+    },
+    {
+      "name": "읽기 화면 — 불러오는 중 (가운데 뼈대 카드)",
+      "code": "public/read.html#s-loading",
+      "figma": [
+        "149:805"
+      ],
+      "order": "code first (earlier); the old frame showed a skeleton inside the setup layout, redrawn in Figma from the code on 2026-12-03"
     }
-  ]
+  ],
+  "gaps": []
 }
