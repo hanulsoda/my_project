@@ -114,6 +114,18 @@ label.select-field select {
 .finish-text { font-size: 32px; line-height: 1.5; font-weight: 500; color: var(--text); margin: 0; }
 .finish-text span { display: block; }
 #s-finish .btn.ghost { margin-top: var(--space-40); }
+/* 선생님이 본 것 (staff only, hidden until the upload gave the session id): two groups of three toggles. */
+.finish-obs { display: flex; flex-direction: column; align-items: center; gap: var(--space-16); }
+.finish-obs[hidden] { display: none; }
+.obs { display: flex; flex-direction: column; gap: var(--space-12); align-items: center; }
+.obs-title { margin: 0; font-size: 16px; line-height: 1.5; font-weight: 700; color: var(--text-muted); }
+.obs-group { display: flex; flex-direction: column; align-items: center; gap: var(--space-8); }
+.obs-q { font-size: 16px; line-height: 1.5; color: var(--text); }
+.obs-options { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-8); }
+.obs-btn { min-height: 44px; min-width: 88px; padding: 0 var(--space-16); font-size: 16px; background: var(--surface); color: var(--accent); border: 2px solid var(--border-strong); }
+.obs-btn:hover { background: var(--primary-subtle); border-color: var(--accent); }
+.obs-btn[aria-pressed="true"] { background: var(--primary); border-color: var(--primary); color: #fff; }
+.obs-msg { margin: 0; min-height: 1.5em; font-size: 14px; line-height: 1.5; color: var(--text-muted); }
 
 /* ---- calibration overlay (calibrate.js builds it; the ball centre is the target point) ------- */
 .calib-overlay { background: var(--reading-bg); }

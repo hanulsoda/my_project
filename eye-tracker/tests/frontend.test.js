@@ -412,3 +412,34 @@ test('wiring smoke check: onStart bounds the coach wait with PACE.COACH_WAIT_MS 
   // a 401 stays silent: no redirect for the coach request
   assert.match(fnBody(readJs(), 'async function loadPaceBase()'), /\{ noRedirect: true \}/);
 });
+
+// ---- 선생님이 본 것 / 참고용 이유 (wiring smoke checks; the logic is unit-tested in issue-text.test.js) ----
+test('smoke: children.js sends {observation} via PATCH and reverts on failure', () => {
+  const js = read('js/children.js');
+  assert.match(js, /buildObservationControl\(s\.observation, async \(values\) => \{[\s\S]*api\.patch\(`\/api\/sessions\/\$\{s\.id\}`, \{ observation: values \}\)/);
+  assert.match(js, /s\.observation = res\.observation/);
+  assert.match(js, /issueText\(s\.metrics && s\.metrics\.issues\)/);
+  assert.match(js, /sessionState\(s\.metrics\) === 'reference'/, 'the reason line is for 참고용 cards only');
+  const src = read('js/issue-text.js');
+  assert.match(src, /observationSaved\(state, false\)/, 'failure goes back to the saved values');
+  assert.doesNotMatch(src, /innerHTML/);
+  assert.match(read('children.html'), /\/js\/issue-text\.js[\s\S]*\/js\/children\.js/);
+});
+
+test('smoke: read.html finish screen observation block is teacher-only', () => {
+  const html = read('read.html');
+  const finish = html.slice(html.indexOf('id="s-finish"'), html.indexOf('id="passage-wrap"'));
+  assert.match(finish, /<div id="finish-obs" class="finish-obs teacher-only" hidden><\/div>/);
+  assert.ok(html.indexOf('/js/issue-text.js') > html.indexOf('/js/dom.js') && html.indexOf('/js/issue-text.js') < html.indexOf('/js/read.js'));
+  const js = read('js/read.js');
+  assert.match(js, /isStaffRole\(document\.documentElement\.dataset\.role\)[\s\S]*!res \|\| !res\.id/);
+  assert.match(js, /buildObservationControl\(null, async \(values\) => \(await api\.patch\(`\/api\/sessions\/\$\{res\.id\}`, \{ observation: values \}\)\)\.observation\)/);
+  assert.match(read('css/read.css'), /\.obs-btn \{[^}]*min-height: 44px/);
+});
+
+test('smoke: read.js never shows metrics on the finish screen', () => {
+  const js = read('js/read.js');
+  const up = js.slice(js.indexOf('async function upload()'), js.indexOf('// ---- saved check'));
+  assert.doesNotMatch(up, /res\.metrics|\.issues|wpm|reliable|참고용|issueText/);
+  assert.match(up, /show\('s-finish'\)/);
+});

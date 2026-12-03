@@ -532,8 +532,9 @@
 
   async function upload() {
     show('s-sending');
+    let res = null;
     try {
-      await api.post(`/api/children/${child.id}/sessions`, payload);
+      res = await api.post(`/api/children/${child.id}/sessions`, payload);
     } catch (err) {
       if (err.status === 403) { stopCamera(); return show('s-consent'); }
       $('fail-text').textContent = err.message; // the fixed explanation is in read.html
@@ -541,7 +542,17 @@
     }
     payload = null;
     stopCamera();
+    showFinishObservation(res);
     show('s-finish'); // deliberately no scores for the child
+  }
+
+  // Staff only: the two "선생님이 본 것" groups, once the upload gave the new session's id.
+  // Nothing from the response except the id is read here.
+  function showFinishObservation(res) {
+    const box = $('finish-obs');
+    if (!box || !isStaffRole(document.documentElement.dataset.role) || !res || !res.id) return;
+    box.replaceChildren(window.ReadingApp.buildObservationControl(null, async (values) => (await api.patch(`/api/sessions/${res.id}`, { observation: values })).observation));
+    box.hidden = false;
   }
 
   // ---- saved check (보정값) ------------------------------------------------------------------

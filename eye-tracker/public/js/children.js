@@ -10,7 +10,7 @@
     sessionState, sessionStats, latestSummary, groupChips, filterChildren, paginate, pageCaption,
     shareStatus, maskToken, accountLabel, ROLE_LABEL, actionLabel, ACTION_LABEL, filterAudit, fmtKst,
     summaryTiles, lastMeasuredAt, fmtWeekStart, agoLabel, isStale, trendPlot, auditFilterSummary, trendSize, PHONE_MAX_W, screenSize,
-    calibrationSummary, CALIB, coachView, withAid,
+    calibrationSummary, CALIB, coachView, withAid, issueText, buildObservationControl,
   } = window.ReadingApp;
   const { createSessionsStore, trackLastMeasured } = window.ReadingApp.sessionsStore;
   const $ = (id) => document.getElementById(id);
@@ -477,9 +477,25 @@
   const recordTags = (s) => h('span', { class: 't-record-tags' }, tag('info', KIND_LABEL[s.kind] || s.kind), stateTag(sessionState(s.metrics)));
 
   // onReanalyzed: called after a successful "다시 분석" (the child's trend is rebuilt).
+  // 참고용 cards only: why, in one line (reason — tip). Reliable, failed and legacy cards get nothing.
+  function reasonLine(s) {
+    const t = sessionState(s.metrics) === 'reference' ? issueText(s.metrics && s.metrics.issues) : null;
+    return h('p', { class: 't-reason', hidden: !t }, t ? `${t.reason} — ${t.tip}` : '');
+  }
+
+  // 선생님이 본 것: two toggle groups; each press saves both values at once (issue-text.js).
+  function observationRow(s) {
+    return h('div', { class: 't-obs-row' }, buildObservationControl(s.observation, async (values) => {
+      const res = await api.patch(`/api/sessions/${s.id}`, { observation: values });
+      s.observation = res.observation;
+      return res.observation;
+    }));
+  }
+
   function sessionRow(s, onReanalyzed) {
     const ctx = detailCtx;
     let body = sessionBody(s.metrics);
+    let reason = reasonLine(s);
     let badges = recordTags(s);
     const redo = btn('', '다시 분석', { title: '저장된 시선 기록을 지금의 분석 방법으로 다시 계산해요' });
     const report = btn('is-soft', '보고서 링크');
@@ -508,6 +524,9 @@
         const freshBadges = recordTags(s);
         badges.replaceWith(freshBadges);
         badges = freshBadges;
+        const freshReason = reasonLine(s);
+        reason.replaceWith(freshReason);
+        reason = freshReason;
         redo.disabled = false;
       }
     });
@@ -519,6 +538,8 @@
           h('span', { class: 't-record-passage' }, title ? `지문 『${title}』` : '지문'), badges),
         h('div', { class: 't-record-actions' }, redo, report)),
       body,
+      reason,
+      observationRow(s),
       calibRow(s, ctx),
       noteRow(s));
   }
