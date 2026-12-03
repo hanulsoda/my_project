@@ -291,3 +291,11 @@ label.select-field select {
 .small-note p { margin: 0; }
 .small-note-title { font-size: 13px; font-weight: 700; color: #64748b; }
 .btn.small-back { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 56px; font-size: 16px; color: var(--text); border: 1px solid var(--border); }
+
+/* 고대비(강제 색): the browser removes background colours, gradients and shadows, so the shapes that are
+   drawn only with them are redrawn here in system colours. */
+@media (forced-colors: active) {
+  .calib-ball { forced-color-adjust: none; background: radial-gradient(circle, Canvas 0 6px, CanvasText 6.5px); }
+  .pace-band { forced-color-adjust: none; background: none; opacity: 1; mix-blend-mode: normal; outline: 3px solid Highlight; }
+  .pill-icon { forced-color-adjust: none; background: CanvasText; }
+}

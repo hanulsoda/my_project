@@ -132,3 +132,9 @@ body.reading { background: #fff; overflow: hidden; }
 .stat-number { font-size: 40px; font-weight: 700; line-height: 1.2; color: var(--text); }
 .stat-unit { font-size: 16px; line-height: 1.6; color: var(--text-muted); }
 .stat-caption { font-size: 12px; line-height: 1.5; color: var(--text-muted); }
+
+/* 고대비(강제 색): the browser removes background colours, gradients and shadows, so the shapes that are
+   drawn only with them are redrawn here in system colours. */
+@media (forced-colors: active) {
+  .badge.dot::before, .dot-list li::before { forced-color-adjust: none; background: CanvasText; }
+}
