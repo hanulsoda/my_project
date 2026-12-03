@@ -294,6 +294,15 @@
   .t-start { padding: 20px; }
 }
 
+/* 측정 현황 (director): one row per screen size */
+.t-field-dl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.t-field-dl .t-caption { margin: 0; flex: 1 1 260px; }
+.t-field-table td, .t-field-table tbody th { vertical-align: top; }
+.t-field-table tbody th { white-space: nowrap; font-weight: 700; color: var(--cd-ink); }
+.t-field-table .f-counts, .t-field-table .f-obs span { display: block; font-weight: 400; font-size: 13.5px; color: var(--cd-ink-2); }
+.t-field-table .f-title .f-counts { white-space: normal; margin-top: 4px; }
+.t-field-table .t-advice { display: block; white-space: normal; border-radius: 12px; padding: 6px 12px; line-height: 1.5; }
+
 /* ==== Phones (Figma "12 선생님·원장 화면 모바일 (다힘 스킨)"): 640px and narrower =================
    Same markup as the wider layouts: the tables are drawn as cards / a compact list, the list's
    CSV + 아이 추가 move to a bar fixed at the bottom, the delete dialog becomes a bottom sheet. */
@@ -489,4 +498,16 @@
   .t-link-actions { display: grid; grid-template-columns: 1fr 1fr; }
   .t-create { min-height: 48px; }
   .t-invite .cd-btn { width: 100%; }
+
+  /* 측정 현황: one card per screen size */
+  #view-field .cd-table-wrap { overflow-x: visible; background: transparent; border: 0; box-shadow: none; }
+  #field-table, #field-table tbody { display: block; }
+  #field-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  #field-table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-bottom: 12px; padding: 16px; background: #fff; border: 1px solid var(--cd-line); border-radius: var(--cd-r); box-shadow: var(--cd-shadow); }
+  #field-table tbody tr:last-child { margin-bottom: 0; }
+  #field-table tbody tr > *, #field-table tbody tr:hover > * { display: block; min-width: 0; padding: 0; border: 0; background: transparent; white-space: normal; overflow-wrap: anywhere; }
+  #field-table td[data-l]::before { content: attr(data-l); display: block; margin-bottom: 2px; font-size: 12.5px; font-weight: 700; color: var(--cd-ink-3); }
+  #field-table .f-advice { order: -1; }
+  #field-table .f-title { order: -2; font-size: 16px; }
+  .t-field-dl .cd-btn { width: 100%; }
 }

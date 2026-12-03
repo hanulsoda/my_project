@@ -301,6 +301,68 @@
   // ---- reading aids (읽기 도움): the chooser's address helper and the "읽기 도움 효과" lines --------
   // Teachers and the director only. The aid shown here is a comparison of the same child's recent
   // records with and without the aid (an estimate, not a cause), as GET .../coach's `aidEffect` says.
+  // ---- director: 측정 현황 (field validation) ---------------------------------------------------
+  // The summary is guidance only: nothing here says a threshold was or will be changed.
+  const FIELD_ADVICE = {
+    need_data: ['아직 자료가 부족해요 (관찰을 적은 믿을 만한 측정 10번·아이 3명이 필요해요)', 'muted'],
+    keep: ['지금 기준을 유지해도 돼요', 'ok'],
+    raise: ['기준을 올리는 것을 검토해 주세요 (믿을 만하다고 나온 측정 중 관찰과 다른 것이 10%를 넘어요)', 'warn'],
+    lower_check: ['기준을 내릴 수 있는지 실측 자료로 확인해 주세요 (참고용 중 관찰과 맞은 것이 절반을 넘어요)', 'info'],
+  };
+  const NO_DATA_YET = '아직 없음';
+  const fnum = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  const fcount = (v) => (fnum(v) === null ? 0 : v);
+  const fpct = (rate) => `${Math.round(rate * 100)}%`;
+
+  // textOf: a code -> { reason } map (ISSUE_TEXT), passed in so the browser modules stay independent.
+  function fieldGroup(g, textOf) {
+    const x = g && typeof g === 'object' ? g : {};
+    const checks = x.checks && typeof x.checks === 'object' ? x.checks : {};
+    const r1 = x.rule1 && typeof x.rule1 === 'object' ? x.rule1 : {};
+    const r2 = x.rule2 && typeof x.rule2 === 'object' ? x.rule2 : {};
+    const sessions = fcount(x.sessions);
+    const unrate = fnum(x.unreliableRate);
+    const ratio = (n, hit, rate, lead, what) => (fcount(n) > 0 && fnum(rate) !== null
+      ? `${lead} ${fcount(n)}번 중 ${what} ${fcount(hit)}번 (${fpct(rate)})` : NO_DATA_YET);
+    let checkLine = NO_DATA_YET;
+    if (fcount(checks.n) > 0) {
+      checkLine = `점검 ${checks.n}번`;
+      if (fnum(checks.passRate) !== null) checkLine += ` · 합격 ${fpct(checks.passRate)}`;
+      if (fnum(checks.medianVErrPx) !== null) checkLine += ` · 세로 오차 가운데값 약 ${Math.round(checks.medianVErrPx)} px`;
+    }
+    const issues = (Array.isArray(x.topIssues) ? x.topIssues : [])
+      .filter((i) => i && typeof i === 'object' && str(i.code))
+      .slice(0, 3)
+      .map((i) => {
+        const hit = Object.hasOwn(textOf, i.code) && textOf[i.code] && str(textOf[i.code].reason);
+        const name = i.code === 'unknown' ? '이유 모름 (다시 분석하면 나와요)' : hit || i.code;
+        return `${name} ${fcount(i.count)}번`;
+      });
+    const [adviceLabel, adviceTone] = Object.hasOwn(FIELD_ADVICE, x.advice) ? FIELD_ADVICE[x.advice] : FIELD_ADVICE.need_data;
+    return {
+      title: x.bucket === '800×1200' ? '화면 800×1200' : '화면 크기 모름',
+      counts: `측정 ${sessions}번 · 아이 ${fcount(x.children)}명 · 읽기 도움 켠 측정 ${fcount(x.aided)}번`,
+      unreliable: `참고용 ${sessions}번 중 ${unrate === null ? 0 : Math.round(sessions * unrate)}번 (${fpct(unrate === null ? 0 : unrate)})`,
+      issues: issues.join(' · '),
+      checks: checkLine,
+      observed: `관찰을 적은 측정 ${fcount(x.observed)}번`,
+      rule1: ratio(r1.n, r1.disagree, r1.rate, '믿을 만한 측정', '관찰과 다른 것'),
+      rule2: ratio(r2.n, r2.agree, r2.rate, '품질 때문에 참고용인 측정', '관찰과 맞은 것'),
+      adviceLabel,
+      adviceTone,
+    };
+  }
+
+  function fieldView(summary, issueText = {}) {
+    const s = summary && typeof summary === 'object' ? summary : {};
+    const textOf = issueText && typeof issueText === 'object' ? issueText : {};
+    const legacy = fcount(s.legacy);
+    return {
+      legacyNote: legacy > 0 ? `예전 방식 기록 ${legacy}건은 빼고 셌어요. "다시 분석"하면 들어와요.` : '',
+      groups: (Array.isArray(s.groups) ? s.groups : []).map((g) => fieldGroup(g, textOf)),
+    };
+  }
+
   const AID_LABEL = { chunks: '끊어 읽기 표시', pace: '속도 띠', both: '표시와 띠 함께' };
   const AID_STATUS_LABEL = {
     better: '도움 없음보다 나아 보여요',
@@ -375,7 +437,7 @@
     sessionState, sessionStats, latestSummary, childStats, groupChips, filterChildren, paginate, pageCaption,
     trendStats, shareStatus, maskToken, accountLabel, ROLE_LABEL, actionLabel, ACTION_LABEL, filterAudit, fmtKst, NO_GROUP,
     weekStartKst, daysAgo, agoLabel, isStale, lastMeasuredAt, fmtWeekStart, summaryTiles, trendPlot, STALE_DAYS,
-    auditFilterSummary, trendSize, PHONE_MAX_W, coachView, withAid,
+    auditFilterSummary, trendSize, PHONE_MAX_W, coachView, withAid, fieldView,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = exported;
   if (root) root.ReadingApp = Object.assign(root.ReadingApp || {}, exported);

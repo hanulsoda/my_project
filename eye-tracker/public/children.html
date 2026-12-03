@@ -28,6 +28,7 @@
       <a class="dh-ph-tab tab" href="#" data-view="list">아이 목록</a>
       <a class="dh-ph-tab tab" href="#teachers" data-view="teachers" hidden data-admin-only>선생님 관리</a>
       <a class="dh-ph-tab tab" href="#audit" data-view="audit" hidden data-admin-only>활동 기록</a>
+      <a class="dh-ph-tab tab" href="#field" data-view="field" hidden data-admin-only>측정 현황</a>
       <a class="dh-ph-tab tab" href="/measure.html">정확도 점검</a>
     </nav>
   </div>
@@ -250,6 +251,24 @@
         <button id="audit-prev" type="button" class="cd-btn">이전</button>
         <button id="audit-next" type="button" class="cd-btn">다음</button>
       </div>
+    </div>
+  </section>
+  <!-- 측정 현황 (원장) -->
+  <section id="view-field" class="t-view" hidden aria-label="측정 현황">
+    <p class="cd-msg"><span data-icon="info" aria-hidden="true"></span><span>이 숫자는 안내예요. 기준값은 자동으로 바뀌지 않아요.</span></p>
+    <div class="t-field-dl">
+      <a class="cd-btn is-soft" href="/api/admin/field-data.csv" download>실측 자료 내려받기 (숫자만)</a>
+      <p class="t-caption">아이 이름·코드는 들어가지 않고, 참고용 측정의 수치도 이 파일에는 들어 있어요.</p>
+    </div>
+    <div id="field-error" class="cd-error" role="alert" hidden><span data-icon="warn" aria-hidden="true"></span><span>현황을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.</span></div>
+    <p id="field-legacy" class="t-caption" hidden></p>
+    <p id="field-empty" class="t-empty" hidden>아직 줄 단위로 분석된 측정이 없어요.</p>
+    <div id="field-wrap" class="cd-table-wrap" hidden>
+      <table id="field-table" class="cd-table t-field-table" role="table" aria-label="화면 크기별 측정 현황">
+        <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">묶음</th><th scope="col" role="columnheader">참고용</th><th scope="col" role="columnheader">많은 이유</th>
+          <th scope="col" role="columnheader">보정 점검</th><th scope="col" role="columnheader">선생님 관찰</th><th scope="col" role="columnheader">안내</th></tr></thead>
+        <tbody id="field" role="rowgroup"></tbody>
+      </table>
     </div>
   </section>
 </main>

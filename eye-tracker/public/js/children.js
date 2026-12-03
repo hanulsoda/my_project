@@ -2,7 +2,7 @@
 // Teacher / director screens (design D2 v2, "다힘 스킨"): child list with the four summary tiles,
 // child detail (trend + records on the left, share links on the right), and for the director the
 // account list and the activity log. Views are chosen by the address hash: "" list,
-// "#child/<id>[/trend|/share]", "#teachers", "#audit". The site header comes from site-header.js.
+// "#child/<id>[/trend|/share]", "#teachers", "#audit", "#field". The site header comes from site-header.js.
 // All server data reaches the page through h()/textContent, never as HTML.
 (function () {
   const {
@@ -10,7 +10,7 @@
     sessionState, sessionStats, latestSummary, groupChips, filterChildren, paginate, pageCaption,
     shareStatus, maskToken, accountLabel, ROLE_LABEL, actionLabel, ACTION_LABEL, filterAudit, fmtKst,
     summaryTiles, lastMeasuredAt, fmtWeekStart, agoLabel, isStale, trendPlot, auditFilterSummary, trendSize, PHONE_MAX_W, screenSize,
-    calibrationSummary, CALIB, coachView, withAid, issueText, buildObservationControl,
+    calibrationSummary, CALIB, coachView, withAid, fieldView, ISSUE_TEXT, issueText, buildObservationControl,
   } = window.ReadingApp;
   const { createSessionsStore, trackLastMeasured } = window.ReadingApp.sessionsStore;
   const $ = (id) => document.getElementById(id);
@@ -22,6 +22,7 @@
     list: '아이가 글을 읽는 동안 눈이 어디를 따라가는지 기록해요. 선별 지표이며 진단이 아니에요.',
     teachers: '아이가 글을 읽는 동안 눈이 어디를 따라가는지 기록해요. 선별 지표이며 진단이 아니에요.',
     audit: '최근 활동을 500건까지 보여요. 시각은 한국 표준시예요.',
+    field: '화면 크기별로 측정이 어떻게 나왔는지 모아 보여요. 선별 지표이며 진단이 아니에요.',
   };
 
   let me = null;
@@ -1043,10 +1044,37 @@
     renderAuditRows();
   }
 
+  // ---- 측정 현황 (director): the field summary per screen size, advice shown as text -------------
+  async function renderField() {
+    $('field-error').hidden = true;
+    $('field-legacy').hidden = true;
+    $('field-empty').hidden = true;
+    $('field-wrap').hidden = true;
+    let summary;
+    try { summary = await api.get('/api/admin/field-summary'); } catch (err) {
+      if (err && err.status === 401) return;
+      $('field-error').hidden = false;
+      return;
+    }
+    const v = fieldView(summary, ISSUE_TEXT);
+    $('field-legacy').textContent = v.legacyNote;
+    $('field-legacy').hidden = !v.legacyNote;
+    $('field-empty').hidden = v.groups.length > 0;
+    $('field-wrap').hidden = v.groups.length === 0;
+    const cell = (cls, label, ...kids) => h('td', { class: cls, role: 'cell', 'data-l': label }, ...kids);
+    $('field').replaceChildren(...v.groups.map((g) => h('tr', { role: 'row' },
+      h('th', { scope: 'row', class: 'f-title', role: 'rowheader' }, g.title, h('span', { class: 'f-counts' }, g.counts)),
+      cell('f-unrel', '참고용', g.unreliable),
+      cell('f-issues', '많은 이유', g.issues || '없음'),
+      cell('f-checks', '보정 점검', g.checks),
+      cell('f-obs', '선생님 관찰', h('span', {}, g.observed), h('span', {}, g.rule1), h('span', {}, g.rule2)),
+      cell('f-advice', '안내', h('span', { class: `cd-tag t-advice${{ ok: ' is-ok', warn: ' is-warn', info: ' is-info' }[g.adviceTone] || ''}` }, g.adviceLabel)))));
+  }
+
   // ---- routing ----------------------------------------------------------------------------
-  const TITLES = { list: '아이 목록', detail: '아이 상세', teachers: '선생님 관리', audit: '활동 기록' };
+  const TITLES = { list: '아이 목록', detail: '아이 상세', teachers: '선생님 관리', audit: '활동 기록', field: '측정 현황' };
   function show(view) {
-    for (const v of ['list', 'detail', 'teachers', 'audit']) $(`view-${v}`).hidden = v !== view;
+    for (const v of ['list', 'detail', 'teachers', 'audit', 'field']) $(`view-${v}`).hidden = v !== view;
     $('page-head').hidden = view === 'detail';
     $('list-actions').hidden = view !== 'list' || children.length === 0;
     if (SUB[view]) $('page-sub').textContent = SUB[view];
@@ -1070,6 +1098,7 @@
     }
     if (hash === 'teachers' && isAdmin) { show('teachers'); return renderTeachers(); }
     if (hash === 'audit' && isAdmin) { show('audit'); return renderAudit(); }
+    if (hash === 'field' && isAdmin) { show('field'); return renderField(); }
     show('list');
     renderList();
     // Opened from the academy's student page and that child exists: go straight to its detail.
@@ -1219,7 +1248,7 @@
     siteHeader.setRole(me.role);
     if (me.role !== 'admin' && me.launchStudentId) studentId = me.launchStudentId;
     canLink = studentId !== null && (me.role === 'admin' || me.launchStudentId === studentId);
-    for (const a of document.querySelectorAll('.dh-ph-tabs .tab[data-view="teachers"], .dh-ph-tabs .tab[data-view="audit"]')) a.hidden = me.role !== 'admin';
+    for (const a of document.querySelectorAll('.dh-ph-tabs .tab[data-view="teachers"], .dh-ph-tabs .tab[data-view="audit"], .dh-ph-tabs .tab[data-view="field"]')) a.hidden = me.role !== 'admin';
     // Invites are a legacy password flow (ALLOW_PASSWORD_LOGIN=1 only).
     $('admin-card').hidden = !(me.role === 'admin' && me.passwordLogin);
     await load({ refresh: true });
