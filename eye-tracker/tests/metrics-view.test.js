@@ -171,7 +171,7 @@ test('report.js and children.js route their figures through the view helpers', (
   }
 });
 
-const { reportTiles, glanceSentence, lineMap, longDwellSentence } = require('../public/js/metrics-view.js');
+const { reportTiles, glanceSentence, lineMap, longDwellSentence, aidNote } = require('../public/js/metrics-view.js');
 const { reportTrend, previousReliableWpm, trendSentence } = require('../public/js/charts.js');
 
 test('reportTiles: reliable line metrics -> five tiles with units; previous WPM or "첫 번째 측정"', () => {
@@ -239,4 +239,76 @@ test('report page: new layout keeps the parent-safety rules', () => {
   assert.match(js, /reportTrend\(data\.trend, \{ startedAt, referenceOnly: ref \}\)/, 'the current 참고용 session is dropped from the trend');
   assert.match(js, /const tiles = ref \? null/, '참고용 never builds stat tiles');
   assert.doesNotMatch(js, /\.name\b|passage|textContent\s*=\s*data\.session\.metrics/, 'no names, no passage text');
+});
+
+// ---- reading aids on the parent report ---------------------------------------------------------
+const AID_TAIL = '띠가 읽는 속도를 정하므로 읽기 속도는 표시하지 않고, 속도 추이에도 넣지 않습니다.';
+
+test('aidNote: nothing for a plain session, one paragraph per aid', () => {
+  assert.equal(aidNote('none'), null);
+  assert.equal(aidNote(undefined), null);
+  assert.equal(aidNote('chunks'), '끊어 읽기 표시(/)를 켜고 읽었습니다. 도움 없이 읽은 기록과 조건이 달라 속도 추이에는 넣지 않습니다.');
+  assert.equal(aidNote('pace'), `속도 띠를 켜고 읽었습니다. ${AID_TAIL}`);
+  assert.equal(aidNote('both'), `끊어 읽기 표시(/)와 속도 띠를 켜고 읽었습니다. ${AID_TAIL}`);
+});
+
+test('reportTiles: a plain session is unchanged by the aid argument', () => {
+  assert.deepEqual(reportTiles(lineOk, 91.6, 'none'), reportTiles(lineOk, 91.6));
+  assert.deepEqual(reportTiles(lineOk, null, 'none'), reportTiles(lineOk, null));
+});
+
+test('reportTiles: 끊어 읽기 keeps the speed but does not compare it with a plain record', () => {
+  const [wpm, ...rest] = reportTiles(lineOk, 91.6, 'chunks');
+  assert.equal(wpm.value, 99);
+  assert.equal(wpm.unit, '어절/분');
+  assert.equal(wpm.caption, '읽기 도움을 켠 기록');
+  assert.deepEqual(rest, reportTiles(lineOk, 91.6).slice(1));
+});
+
+test('reportTiles: a pace band session shows no speed (the server sends wpm null)', () => {
+  for (const aid of ['pace', 'both']) {
+    const [wpm, ...rest] = reportTiles({ ...lineOk, wpm: null }, 91.6, aid);
+    assert.equal(wpm.value, '—');
+    assert.equal(wpm.unit, undefined);
+    assert.equal(wpm.caption, '속도 띠를 켜서 표시하지 않습니다');
+    assert.equal(wpm.area, 'wpm');
+    assert.deepEqual(rest, reportTiles(lineOk, 91.6).slice(1));
+  }
+});
+
+test('glanceSentence: an aided session says so, never "첫 번째 측정", and a paced one has no speed', () => {
+  const done = { ...lineOk, completed: true, linesRead: 8 };
+  const chunks = '읽기 도움을 켜고 전체 8줄을 끝까지 읽었고, 1분에 약 99어절을 읽었습니다. 앞 줄로 되돌아간 횟수는 2번, 건너뛴 줄은 1줄이었습니다.';
+  assert.equal(glanceSentence(done, false, 'chunks'), chunks);
+  assert.equal(glanceSentence(done, true, 'chunks'), chunks);
+  for (const aid of ['pace', 'both']) {
+    assert.equal(glanceSentence({ ...done, wpm: null }, true, aid),
+      '읽기 도움을 켜고 전체 8줄을 끝까지 읽었습니다. 앞 줄로 되돌아간 횟수는 2번, 건너뛴 줄은 1줄이었습니다.');
+    const partial = glanceSentence({ ...lineOk, wpm: null }, false, aid);
+    assert.equal(partial, '읽기 도움을 켜고 전체 8줄 중 6줄을 읽었습니다. 앞 줄로 되돌아간 횟수는 2번, 건너뛴 줄은 1줄이었습니다.');
+    assert.doesNotMatch(partial, /NaN|null|어절/);
+  }
+  assert.equal(glanceSentence(done, false, 'none'), glanceSentence(done, false));
+});
+
+test('trendSentence: an aided session is not in the trend and the sentence says so', () => {
+  const r = (k, w) => pt(k, w, 0.8, { reliable: true });
+  assert.equal(trendSentence([r(1, 98), r(2, 104)], { referenceOnly: false, aided: true }),
+    '이번 측정은 읽기 도움을 켠 기록이라 추이에 넣지 않았습니다. 도움 없이 기준 지문을 읽은 기록 2건만 표시합니다.');
+  assert.equal(trendSentence([], { referenceOnly: false, aided: true }),
+    '이번 측정은 읽기 도움을 켠 기록이라 추이에 넣지 않았습니다. 도움 없이 기준 지문을 읽은 기록이 아직 없습니다.');
+  assert.equal(trendSentence([r(1, 98)], { referenceOnly: true, aided: true }), trendSentence([r(1, 98)], { referenceOnly: true }));
+  assert.equal(trendSentence([r(1, 98), r(2, 104)], { referenceOnly: false, aided: false }), trendSentence([r(1, 98), r(2, 104)], { referenceOnly: false }));
+});
+
+test('report page: the aid banner exists and report.js fills it from aidNote', () => {
+  const read = (f) => fs.readFileSync(path.join(__dirname, '..', 'public', f), 'utf8');
+  const html = read('report.html');
+  assert.match(html, /<div id="aid-banner"[^>]* hidden>[\s\S]*?<p class="banner-title">읽기 도움을 켜고 읽은 기록입니다<\/p>\s*<p id="aid-note" class="banner-body"><\/p>/);
+  assert.ok(html.indexOf('id="aid-banner"') > html.indexOf('id="ref-banner"'), 'after the 참고용 banner');
+  const js = read('js/report.js');
+  assert.match(js, /aidNote\(aid\)/);
+  assert.match(js, /reportTiles\(m, [^)]*aid\)/);
+  assert.match(js, /glanceSentence\(m, [^)]*aid\)/);
+  assert.match(js, /aided:/);
 });

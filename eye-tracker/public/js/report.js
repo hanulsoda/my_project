@@ -3,7 +3,7 @@
 // cookies and no referrer. Every value is inserted with textContent (through h()).
 (function () {
   const RA = window.ReadingApp;
-  const { h, trendChart, reportDisplay, reportTiles, glanceSentence, lineMap, longDwellSentence } = RA;
+  const { h, trendChart, reportDisplay, reportTiles, glanceSentence, lineMap, longDwellSentence, aidNote } = RA;
   const { reportTrend, previousReliableWpm, trendSentence } = RA;
   const $ = (id) => document.getElementById(id);
   const GRADE = { elementary: '초등', middle: '중등', high: '고등' };
@@ -52,12 +52,18 @@
     $('fail-banner').textContent = view.banner || '';
     $('fail-banner').hidden = !view.banner;
 
+    // A reading aid (끊어 읽기 표시 / 속도 띠) was on: say so, and keep the record apart from plain ones.
+    const aid = data.session.aid || 'none';
+    const note = aidNote(aid);
+    $('aid-note').textContent = note || '';
+    $('aid-banner').hidden = !note;
+
     // 참고용: the current session is left out of the trend; reliable: it is the last point.
     const points = reportTrend(data.trend, { startedAt, referenceOnly: ref });
     const previous = previousReliableWpm(data.trend, startedAt);
-    const tiles = ref ? null : reportTiles(m, previous);
+    const tiles = ref ? null : reportTiles(m, previous, aid);
     if (tiles) {
-      $('glance-text').textContent = glanceSentence(m, previous === null);
+      $('glance-text').textContent = glanceSentence(m, previous === null, aid);
       $('tiles').replaceChildren(...tiles.map(tile), noteTile());
       renderLineMap(m);
     } else if (!ref) {
@@ -70,7 +76,7 @@
     $('suggest').hidden = ref;
 
     $('trend').replaceChildren(trendChart(points, { width: 318, height: 190, gridSteps: 3, valueLabels: true, legend: false }));
-    $('trend-text').textContent = trendSentence(points, { referenceOnly: ref });
+    $('trend-text').textContent = trendSentence(points, { referenceOnly: ref, aided: Boolean(note) });
     $('status').hidden = true;
     $('content').hidden = false;
   }

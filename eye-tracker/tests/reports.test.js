@@ -168,7 +168,8 @@ test('trend, share links, parent report', async (t) => {
     assert.equal(body.session.metrics.wordsRead, 5);
     assert.equal(body.trend.length, 3);
     assert.deepEqual(Object.keys(body).sort(), ['child', 'disclaimer', 'session', 'trend']);
-    assert.deepEqual(Object.keys(body.session).sort(), ['metrics', 'startedAt']);
+    assert.deepEqual(Object.keys(body.session).sort(), ['aid', 'metrics', 'startedAt']);
+    assert.equal(body.session.aid, 'none'); // stored NULL (a staff upload that sent no aid)
     assert.ok(!text.includes(emailA), 'no teacher email');
     assert.ok(!text.includes('teacher_id') && !text.includes('teacherId'));
     assert.ok(!text.includes(token), 'token is not echoed');
@@ -289,6 +290,37 @@ test('trend, share links, parent report', async (t) => {
     assert.equal((await call(srv, 'GET', `/api/report/${token}`)).status, 200);
     assert.equal((await call(srv, 'DELETE', `/api/share/${token}`, cookieA)).status, 204);
     assert.equal((await call(srv, 'GET', `/api/report/${forgotten}`)).status, 410);
+  });
+
+  await t.test('report: aid label; a pace band session never sends its speed', async () => {
+    const stored = (id) => srv.db.prepare('SELECT aid, metrics_json FROM read_sessions WHERE id = ?').get(id);
+    const report = async (id) => {
+      const { token } = await share(id);
+      const text = await (await call(srv, 'GET', `/api/report/${token}`)).text();
+      return { text, body: JSON.parse(text) };
+    };
+    for (const aid of ['chunks', 'pace', 'both']) {
+      const id = await upload({ aid });
+      assert.equal(stored(id).aid, aid);
+      const wpm = JSON.parse(stored(id).metrics_json).wpm;
+      assert.ok(wpm > 0, 'the stored session has a speed');
+      const { text, body } = await report(id);
+      assert.equal(body.session.aid, aid);
+      assert.ok(!text.includes('issues'));
+      if (aid === 'chunks') {
+        assert.equal(body.session.metrics.wpm, wpm);
+      } else {
+        assert.equal(body.session.metrics.wpm, null);
+        assert.ok(!Object.values(body.session.metrics).includes(wpm), 'the speed is not in any other field');
+        assert.equal(body.session.metrics.wordsRead, 5, 'the other figures stay');
+      }
+      assert.ok(body.trend.every((p) => p.startedAt !== body.session.startedAt), 'aided sessions stay out of the trend');
+    }
+    const plain = await upload({ aid: 'none' });
+    assert.equal((await report(plain)).body.session.aid, 'none');
+    assert.equal(typeof (await report(plain)).body.session.metrics.wpm, 'number');
+    srv.db.prepare("UPDATE read_sessions SET aid = 'mystery' WHERE id = ?").run(plain);
+    assert.equal((await report(plain)).body.session.aid, 'none', 'an unknown stored value is reported as no aid');
   });
 
   await t.test('report stays viewable after consent is cleared while the link is valid', async () => {

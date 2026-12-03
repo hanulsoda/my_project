@@ -82,16 +82,35 @@
     return { badge: false, text: parts.filter(Boolean).join(' · ') };
   }
 
+  // Reading aids on the parent report. A pace band (pace / both) sets the speed, so no speed figure
+  // is shown for it (the server sends wpm null); any aided record is kept apart from plain ones.
+  const isAided = (aid) => aid === 'chunks' || aid === 'pace' || aid === 'both';
+  const isPaced = (aid) => aid === 'pace' || aid === 'both';
+  const PACED_NOTE = '띠가 읽는 속도를 정하므로 읽기 속도는 표시하지 않고, 속도 추이에도 넣지 않습니다.';
+  const AID_NOTE = {
+    chunks: '끊어 읽기 표시(/)를 켜고 읽었습니다. 도움 없이 읽은 기록과 조건이 달라 속도 추이에는 넣지 않습니다.',
+    pace: `속도 띠를 켜고 읽었습니다. ${PACED_NOTE}`,
+    both: `끊어 읽기 표시(/)와 속도 띠를 켜고 읽었습니다. ${PACED_NOTE}`,
+  };
+  // The paragraph under "읽기 도움을 켜고 읽은 기록입니다", or null for a plain session.
+  const aidNote = (aid) => (isAided(aid) ? AID_NOTE[aid] : null);
+
   // Parent report (design D4): stat tiles for a reliable line-level session. `previousWpm` is the
   // latest earlier reliable WPM (null: this is the first record). Each tile has an `area` so the
   // page can lay them out differently on a phone and on A4. Null when the session has no tiles of
   // this kind (참고용, failed, legacy word-level).
-  function reportTiles(m, previousWpm) {
+  function wpmTile(m, previousWpm, aid) {
+    const label = '분당 읽은 어절 수';
+    if (isPaced(aid)) return { area: 'wpm', label, value: NO_FIGURE, caption: '속도 띠를 켜서 표시하지 않습니다' };
+    let caption = '읽기 도움을 켠 기록';
+    if (!isAided(aid)) caption = previousWpm === null || previousWpm === undefined ? '첫 번째 측정' : `지난 측정 ${Math.round(previousWpm)}`;
+    return { area: 'wpm', label, value: Math.round(m.wpm), unit: '어절/분', caption };
+  }
+
+  function reportTiles(m, previousWpm, aid = 'none') {
     if (!isLineFormat(m) || isReferenceOnly(m) || isFailed(m)) return null;
-    const wpm = Math.round(m.wpm);
     return [
-      { area: 'wpm', label: '분당 읽은 어절 수', value: wpm, unit: '어절/분',
-        caption: previousWpm === null || previousWpm === undefined ? '첫 번째 측정' : `지난 측정 ${Math.round(previousWpm)}` },
+      wpmTile(m, previousWpm, aid),
       { area: 'done', label: '끝까지 읽음', value: m.completed ? '예' : '아니요',
         caption: m.completed ? '마지막 줄까지 읽음' : '마지막 줄까지 읽지 않음' },
       { area: 'lines', label: '읽은 줄 수 / 전체 줄 수', value: `${m.linesRead} / ${m.totalLines}`, unit: '줄',
@@ -102,11 +121,17 @@
   }
 
   // "한눈에 보기" sentence for the same sessions as reportTiles.
-  function glanceSentence(m, isFirst) {
+  function glanceSentence(m, isFirst, aid = 'none') {
+    const counts = `앞 줄로 되돌아간 횟수는 ${m.regressions}번, 건너뛴 줄은 ${m.skippedLines}줄이었습니다.`;
+    if (isPaced(aid)) {
+      const readOnly = m.completed ? `전체 ${m.totalLines}줄을 끝까지 읽었습니다.` : `전체 ${m.totalLines}줄 중 ${m.linesRead}줄을 읽었습니다.`;
+      return `읽기 도움을 켜고 ${readOnly} ${counts}`;
+    }
     const read = m.completed ? `전체 ${m.totalLines}줄을 끝까지 읽었고` : `전체 ${m.totalLines}줄 중 ${m.linesRead}줄을 읽었고`;
     const speed = `1분에 약 ${Math.round(m.wpm)}어절을 읽었습니다.`;
+    if (isAided(aid)) return `읽기 도움을 켜고 ${read}, ${speed} ${counts}`;
     if (isFirst) return `첫 번째 측정에서 ${read}, ${speed} 다음 측정부터 변화를 비교해 볼 수 있습니다.`;
-    return `이번에는 ${read}, ${speed} 앞 줄로 되돌아간 횟수는 ${m.regressions}번, 건너뛴 줄은 ${m.skippedLines}줄이었습니다.`;
+    return `이번에는 ${read}, ${speed} ${counts}`;
   }
 
   // Line map rows (1-based numbers; `long` marks a long-dwell line). Empty when unknown.
@@ -123,7 +148,7 @@
       : '다른 줄보다 특별히 오래 머문 줄은 없었습니다.';
   }
 
-  const exported = { reportDisplay, sessionSummary, reportTiles, glanceSentence, lineMap, longDwellSentence };
+  const exported = { reportDisplay, sessionSummary, reportTiles, glanceSentence, lineMap, longDwellSentence, aidNote };
   if (typeof module !== 'undefined' && module.exports) module.exports = exported;
   if (root) root.ReadingApp = Object.assign(root.ReadingApp || {}, exported);
 })(typeof window !== 'undefined' ? window : undefined);

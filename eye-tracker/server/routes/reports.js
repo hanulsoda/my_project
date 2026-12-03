@@ -12,6 +12,10 @@ const DISCLAIMER = '선별 지표이며 진단이 아닙니다.';
 
 const parseId = (raw) => (/^\d{1,15}$/.test(raw) ? Number(raw) : null);
 
+// Reading aids the parent report names; the pace band ones hide the speed (routes/sessions.js AIDS).
+const REPORT_AIDS = ['chunks', 'pace', 'both'];
+const PACED_AIDS = ['pace', 'both'];
+
 // Routers, each mounted by app.js:
 // "scoped" = own children for a teacher, every child for the director (scopeOf in children.js).
 //   childTrend    /api/children/:id/trend   (teacher-guarded, scoped)
@@ -48,7 +52,7 @@ function createReportsRouters({ db, now }) {
          SELECT s.id FROM read_sessions s JOIN children c ON c.id = s.child_id WHERE (c.teacher_id = ? OR ? = 1))`,
     ),
     report: db.prepare(
-      `SELECT l.expires_at, l.revoked_at, s.child_id, s.started_at, s.metrics_json,
+      `SELECT l.expires_at, l.revoked_at, s.child_id, s.started_at, s.metrics_json, s.aid,
               c.code, c.initials, c.grade_band
        FROM share_links l
        JOIN read_sessions s ON s.id = l.session_id
@@ -128,9 +132,13 @@ function createReportsRouters({ db, now }) {
     if (!r) return res.status(404).json({ error: 'not_found' });
     if (r.revoked_at !== null || now() >= r.expires_at) return res.status(410).json({ error: 'gone' });
     // Built field by field: nothing outside this whitelist (ids, teacher, samples, words) can leak.
+    const aid = REPORT_AIDS.includes(r.aid) ? r.aid : 'none';
+    const metrics = publicMetrics(JSON.parse(r.metrics_json));
+    // A pace band sets the speed, so that figure is not the child's: it does not leave the server.
+    if (PACED_AIDS.includes(aid)) metrics.wpm = null;
     res.json({
       child: { initials: r.initials, gradeBand: r.grade_band },
-      session: { startedAt: r.started_at, metrics: publicMetrics(JSON.parse(r.metrics_json)) },
+      session: { startedAt: r.started_at, aid, metrics },
       trend: trendFor(r.child_id),
       disclaimer: DISCLAIMER,
     });
