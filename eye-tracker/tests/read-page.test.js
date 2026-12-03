@@ -73,3 +73,33 @@ test('read.js: pool passages come from the suggestions API and only the chosen o
   assert.match(js, /다른 수준을 골라 주세요\./);
   assert.match(js, /지문을 불러오지 못했어요/);
 });
+
+// Figma 133:771 (20 Measurement flow, 묶음/8). A student whose child already has the day's 20
+// readings gets 429 from the upload; trying again cannot work, so there is no retry button.
+test('a student over the day\'s upload limit sees a plain notice, not the retry screen', () => {
+  const html = read('read.html');
+  const from = html.indexOf('id="s-limit"');
+  assert.ok(from > html.indexOf('id="s-fail"') && from < html.indexOf('id="s-finish"'), 's-limit sits between s-fail and s-finish');
+  const limit = html.slice(from, html.indexOf('id="s-finish"'));
+  assert.match(limit, /<h1 class="heading">오늘은 더 저장할 수 없어요<\/h1>/);
+  assert.match(limit, /<p class="lead">오늘 저장할 수 있는 횟수를 모두 썼어요\. 방금 읽은 기록은 저장되지 않았어요\.<\/p>/);
+  assert.match(limit, /<p class="muted">선생님께 이 화면을 보여 주세요\.<\/p>/);
+  assert.doesNotMatch(limit, /<button/);
+
+  const js = read('js/read.js');
+  assert.match(js, /const SCREENS = \[[^\]]*'s-limit'[^\]]*\]/, 'show() can hide it again');
+  const up = js.slice(js.indexOf('async function upload()'), js.indexOf('// Staff only: the two'));
+  const limitAt = up.indexOf("err.status === 429");
+  assert.ok(limitAt > 0 && limitAt < up.indexOf("show('s-fail')"), '429 is decided before the retry screen');
+  assert.match(up, /if \(err\.status === 429\) \{ payload = null; stopCamera\(\); return show\('s-limit'\); \}/);
+
+  const css = read('css/read.css');
+  assert.match(css, /#s-fail, #s-limit, #s-finish \{ background: var\(--reading-bg\)/);
+  assert.match(css, /#s-fail \.lead, #s-limit \.lead \{ max-width: 560px; \}/);
+  // the closing line of both screens is 16px/1.6 with no paragraph margins in Figma (32:2221, 133:771)
+  assert.match(css, /#s-fail \.muted, #s-limit \.muted \{ font-size: 16px; line-height: 1\.6; margin: 0; \}/);
+
+  const map = JSON.parse(fs.readFileSync(path.join(PUBLIC, '..', 'docs', 'figma-map.json'), 'utf8'));
+  const block = map.blocks.find((b) => b.code === 'public/read.html#s-limit');
+  assert.deepEqual(block && block.figma, ['133:771']);
+});

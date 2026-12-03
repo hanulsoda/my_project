@@ -218,6 +218,14 @@
         "118:60"
       ],
       "order": "Figma frames redrawn to today's screens first (2026-12-03), then the sentence and the lg button in code"
+    },
+    {
+      "name": "읽기 화면 — 오늘은 더 저장할 수 없음 (학생 계정의 하루 저장 한도)",
+      "code": "public/read.html#s-limit",
+      "figma": [
+        "133:771"
+      ],
+      "order": "Figma frame first (2026-12-03), then the screen in code"
     }
   ],
   "gaps": []

@@ -19,7 +19,7 @@
     chunkEnds, applyChunkMarks, paceSchedule, paceWpm, startPaceBand, withTimeout, PACE, parseAid, isStaffRole, lineRects, lineWordCounts, aidLine,
   } = window.ReadingApp;
   const $ = (id) => document.getElementById(id);
-  const SCREENS = ['s-loading', 's-error', 's-consent', 's-setup', 's-small', 's-ready', 's-check', 's-sending', 's-fail', 's-finish'];
+  const SCREENS = ['s-loading', 's-error', 's-consent', 's-setup', 's-small', 's-ready', 's-check', 's-sending', 's-fail', 's-limit', 's-finish'];
   const DONE_BAR_PX = 64; // keep the passage clear of the "다음"/"다 읽었어요" button (fixed, bottom-right)
   const TAP_GUARD_MS = 500; // clicks this soon after a screen/page change are ignored (double tap)
   const DONE_MIN_SHOWN_MS = 1000; // 다 읽었어요 only works once the last page has been shown this long
@@ -537,6 +537,8 @@
       res = await api.post(`/api/children/${child.id}/sessions`, payload);
     } catch (err) {
       if (err.status === 403) { stopCamera(); return show('s-consent'); }
+      // A student over the day's limit (server/routes/sessions.js): trying again cannot work.
+      if (err.status === 429) { payload = null; stopCamera(); return show('s-limit'); }
       $('fail-text').textContent = err.message; // the fixed explanation is in read.html
       return show('s-fail');
     }
