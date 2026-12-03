@@ -131,10 +131,10 @@ test('children: externalStudentId', async (t) => {
     assert.equal((await (await post(tA, { ...base, code: 'E2' })).json()).externalStudentId, null);
   });
 
-  await t.test('duplicate across ALL children: the director gets 409 "이미 등록된 학생입니다", a teacher the generic 403', async () => {
+  await t.test('duplicate across ALL children: the director gets 409 "이미 등록된 학생이에요", a teacher the generic 403', async () => {
     const res = await post(director, { ...base, code: 'E3', externalStudentId: '0123' });
     assert.equal(res.status, 409);
-    assert.deepEqual(await res.json(), { error: '이미 등록된 학생입니다' });
+    assert.deepEqual(await res.json(), { error: '이미 등록된 학생이에요' });
     const asTeacher = await post(tB, { ...base, code: 'E3', externalStudentId: '0123' });
     assert.equal(asTeacher.status, 403, 'no "already registered" oracle for teachers');
     assert.doesNotMatch(JSON.stringify(await asTeacher.json()), /이미 등록/);

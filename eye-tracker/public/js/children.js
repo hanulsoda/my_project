@@ -1177,7 +1177,7 @@
       studentOpened = false;
       await load();
     } catch (err) {
-      showMsg(err.message === 'code already in use' ? '이미 쓰고 있는 코드예요.' : err.message); // 409 may also be "이미 등록된 학생입니다"
+      showMsg(err.message === 'code already in use' ? '이미 쓰고 있는 코드예요.' : err.message); // 409 may also be "이미 등록된 학생이에요"
     }
   });
   $('student-all').addEventListener('click', () => { studentId = null; renderList(); });

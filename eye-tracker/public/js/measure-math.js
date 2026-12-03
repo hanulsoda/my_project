@@ -104,7 +104,7 @@
       if (summary.degrees !== null) out.push(`평균 오차(각도): ${fmt(summary.degrees)}°`);
       out.push(`평균에 쓴 지점: ${summary.usedTargets}/${errors.length}`);
     } else {
-      out.push('평균 오차: 데이터 없음 (no data) - 시선 좌표를 받지 못했습니다');
+      out.push('평균 오차: 데이터 없음 (no data) - 시선 좌표를 받지 못했어요');
     }
     out.push('지점별 오차:');
     errors.forEach((e, i) => {

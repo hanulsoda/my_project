@@ -183,6 +183,14 @@
         "102:1812"
       ],
       "order": "code first (SSO 전환 때), recorded in Figma from the code on 2026-12-03 (phase 3-가)"
+    },
+    {
+      "name": "학부모 보고서 — 측정 실패 안내 줄",
+      "code": "public/report.html#fail-banner",
+      "figma": [
+        "106:330"
+      ],
+      "order": "Figma frame first (2026-12-03), then the sentence in code"
     }
   ],
   "gaps": []

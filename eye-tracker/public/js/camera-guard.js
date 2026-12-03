@@ -49,15 +49,15 @@
     switch (name) {
       case 'NotAllowedError':
       case 'SecurityError':
-        return '카메라 사용이 허용되지 않았습니다. 주소창의 카메라 아이콘에서 허용해 주세요.' + detail;
+        return '카메라 사용이 허용되지 않았어요. 주소창의 카메라 아이콘에서 허용해 주세요.' + detail;
       case 'NotFoundError':
       case 'OverconstrainedError':
-        return '이 기기에서 카메라를 찾지 못했습니다. 카메라가 있는 기기인지, 연결되어 있는지 확인해 주세요.' + detail;
+        return '이 기기에서 카메라를 찾지 못했어요. 카메라가 있는 기기인지, 연결되어 있는지 확인해 주세요.' + detail;
       case 'NotReadableError':
       case 'AbortError':
-        return '다른 앱이나 다른 탭이 카메라를 쓰고 있습니다. 카메라를 쓰는 다른 창을 닫고 이 페이지를 새로고침한 뒤 다시 시도해 주세요.' + detail;
+        return '다른 앱이나 다른 탭이 카메라를 쓰고 있어요. 카메라를 쓰는 다른 창을 닫고 이 페이지를 새로고침한 뒤 다시 시도해 주세요.' + detail;
       default:
-        return '카메라나 얼굴 인식 부품을 시작하지 못했습니다. 페이지를 새로고침한 뒤 다시 시도하고, 계속 같으면 아래 오류 문구를 알려 주세요.' + detail;
+        return '카메라나 얼굴 인식 부품을 시작하지 못했어요. 페이지를 새로고침한 뒤 다시 시도하고, 계속 같으면 아래 오류 문구를 알려 주세요.' + detail;
     }
   }
 

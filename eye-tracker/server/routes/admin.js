@@ -106,7 +106,7 @@ function createAdminRouter({ db, now, config = {} }) {
   // explicit, audited step.
   if (legacy) router.post('/teachers/:id/reset-link', loadTeacher, (req, res) => {
     if (req.target.disabled_at !== null) {
-      return res.status(409).json({ error: '비활성화된 계정은 재설정할 수 없습니다. 먼저 활성화해 주세요' });
+      return res.status(409).json({ error: '비활성화된 계정은 재설정할 수 없어요. 먼저 활성화해 주세요' });
     }
     const token = crypto.randomBytes(24).toString('base64url');
     const expiresAt = now() + RESET_TTL_MS;

@@ -111,7 +111,7 @@ test('read.html: size choice (fill default), practice checkbox off, page buttons
   assert.match(css, /#done-bar button \{[^}]*min-height: 48px/);
   assert.match(css, /#done-bar button \{[^}]*touch-action: manipulation/);
   const src = read('js/read.js');
-  assert.match(src, /화면이 작아 지문이 다 들어오지 않습니다/);
+  assert.match(src, /화면이 작아 지문이 다 들어오지 않아요/);
   assert.match(src, /startCapture\(window\.webgazer, undefined, \{ paged: fillMode \}\)/);
   // geometry guard: watched from planning, checked before reading, at page turns and at the end
   assert.match(src, /geometry = watchGeometry\(window\)/);

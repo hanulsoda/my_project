@@ -17,7 +17,7 @@
       }, { noRedirect: true });
       location.href = '/children.html';
     } catch (err) {
-      msg.textContent = err.status === 401 ? '이메일 또는 비밀번호가 맞지 않습니다.' : err.message;
+      msg.textContent = err.status === 401 ? '이메일 또는 비밀번호가 맞지 않아요.' : err.message;
       msg.hidden = false;
     }
   });

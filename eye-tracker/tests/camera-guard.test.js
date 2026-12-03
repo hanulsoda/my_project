@@ -62,7 +62,7 @@ test('error messages name the cause and keep the technical detail', () => {
   const denied = cameraErrorMessage({ name: 'NotAllowedError', message: 'Permission denied' });
   assert.match(denied, /허용/);
   assert.match(denied, /\[NotAllowedError: Permission denied\]/);
-  assert.match(cameraErrorMessage({ name: 'NotFoundError' }), /카메라를 찾지 못했습니다/);
+  assert.match(cameraErrorMessage({ name: 'NotFoundError' }), /카메라를 찾지 못했어요/);
   assert.match(cameraErrorMessage({ name: 'NotReadableError' }), /다른 앱이나 다른 탭/);
   const other = cameraErrorMessage(new TypeError('failed to fetch face_mesh.js'));
   assert.match(other, /얼굴 인식 부품/);

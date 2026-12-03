@@ -12,7 +12,7 @@
   const COLLECT_MS = 1000;
   // Proposed levels (see accuracyVerdict in measure-math.js); labelled "참고 기준" on the page.
   const VERDICTS = [
-    { key: 'good', title: '쓸 수 있는 수준', rule: '대각선의 3% 이하', text: '어느 줄을 읽는지 구분할 수 있습니다.' },
+    { key: 'good', title: '쓸 수 있는 수준', rule: '대각선의 3% 이하', text: '어느 줄을 읽는지 구분할 수 있어요.' },
     { key: 'caution', title: '조심해서 사용', rule: '3% 초과 5% 이하', text: '줄 간격이 넓은 지문에서만 사용하세요.' },
     { key: 'poor', title: '쓰기 어려움', rule: '5% 초과', text: '거치대와 조명을 바꾸어 다시 점검하세요.' },
   ];
@@ -47,7 +47,7 @@
   async function startCamera() {
     const wg = window.webgazer;
     if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      throw new Error('카메라는 https 주소 또는 localhost에서만 쓸 수 있습니다.');
+      throw new Error('카메라는 https 주소 또는 localhost에서만 쓸 수 있어요.');
     }
     wg.params.faceMeshSolutionPath = '/vendor/mediapipe/face_mesh';
     wg.saveDataAcrossSessions(false);
@@ -92,7 +92,7 @@
     const overlay = h('div', { class: 'step-overlay' }, ...marks,
       h('div', { class: 'step-panel' },
         h('p', { class: 'step-title' }, '주황색 점의 한가운데를 계속 바라보세요'),
-        h('p', { class: 'step-sub' }, '점이 다음 위치로 옮겨 가면 눈으로 따라가세요. 고개는 움직이지 않습니다.'),
+        h('p', { class: 'step-sub' }, '점이 다음 위치로 옮겨 가면 눈으로 따라가세요. 고개는 움직이지 않아요.'),
         count,
         h('div', { class: 'step-bar', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': targets.length }, bar)),
       h('div', { class: 'step-foot' }, legend, stop));
@@ -128,7 +128,7 @@
       const samples = await collectTargets(targets);
       stopCamera();
       if (window.innerWidth !== viewport.w || window.innerHeight !== viewport.h) {
-        return showError('화면 크기가 바뀌었습니다', '점검 중에 창 크기가 바뀌어 결과를 쓸 수 없습니다. 다시 점검해 주세요.');
+        return showError('화면 크기가 바뀌었어요', '점검 중에 창 크기가 바뀌어 결과를 쓸 수 없어요. 다시 점검해 주세요.');
       }
       showResult(viewport, targets, samples);
     } finally {
@@ -168,7 +168,7 @@
         : tile('화면 대각선 대비', '—', null, '데이터 없음'),
       summary.degrees !== null
         ? tile('각도', summary.degrees.toFixed(1), '도', `눈에서 화면까지 ${inputs.distanceCm}cm 기준`)
-        : tile('각도', '—', null, '화면 대각선과 거리를 모두 입력하면 계산합니다'));
+        : tile('각도', '—', null, '화면 대각선과 거리를 모두 입력하면 계산해요'));
 
     const note = $('device-note').value.trim();
     const sub = [note || '기기 메모 없음'];
@@ -178,8 +178,8 @@
     $('result-sub').textContent = sub.join(' · ');
 
     $('summary-note').textContent = ok
-      ? (summary.noDataTargets ? `데이터가 없는 ${summary.noDataTargets}개 지점은 평균에서 뺐습니다.` : '')
-      : '시선 좌표가 한 번도 들어오지 않았습니다. 얼굴이 카메라에 보이는지, 조명이 충분한지 확인하고 다시 점검해 주세요.';
+      ? (summary.noDataTargets ? `데이터가 없는 ${summary.noDataTargets}개 지점은 평균에서 뺐어요.` : '')
+      : '시선 좌표가 한 번도 들어오지 않았어요. 얼굴이 카메라에 보이는지, 조명이 충분한지 확인하고 다시 점검해 주세요.';
     $('summary-note').hidden = !$('summary-note').textContent;
 
     const cols = ['지점', '위치 (px)', '오차 (px)', '대각선 대비 (%)', '상태'];
@@ -211,7 +211,7 @@
     const ta = $('result-text');
     const ok = await copyText(ta.value);
     if (!ok) { $('copy-details').open = true; ta.focus(); ta.select(); }
-    $('copy-msg').textContent = ok ? '결과를 복사했습니다. 메모나 메신저에 붙여 넣을 수 있습니다.' : '자동 복사가 막혔습니다. 선택된 글을 직접 복사해 주세요.';
+    $('copy-msg').textContent = ok ? '결과를 복사했어요. 메모나 메신저에 붙여 넣을 수 있어요.' : '자동 복사가 막혔어요. 선택된 글을 직접 복사해 주세요.';
     $('copy-msg').classList.toggle('ok', ok);
   }
 
@@ -228,7 +228,7 @@
       RA.siteHeader.setRole(me && me.role);
     } catch (err) {
       if (err.status === 401) return; // redirecting
-      return showError('불러오지 못했습니다', err.message);
+      return showError('불러오지 못했어요', err.message);
     }
     $('start').addEventListener('click', onStart);
     $('calibrate').addEventListener('click', onCalibrate);

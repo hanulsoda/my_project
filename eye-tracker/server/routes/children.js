@@ -8,10 +8,10 @@ const { isReferenceOnly } = require('../metrics');
 const MAX_LEN = 32;
 const MAX_NOTE_LEN = 500;
 const NOT_FOUND = { error: 'not found' };
-const DUPLICATE_STUDENT = { error: '이미 등록된 학생입니다' };
+const DUPLICATE_STUDENT = { error: '이미 등록된 학생이에요' };
 // What a teacher gets for any student number they may not link: not launched for it, or already
 // linked elsewhere. One answer for both, so it never tells whether a number is registered.
-const LINK_REFUSED = { error: '이 학생 번호로는 등록할 수 없습니다. 다힘 사이트의 학생 화면에서 "측정"으로 들어와 주세요.' };
+const LINK_REFUSED = { error: '이 학생 번호로는 등록할 수 없어요. 다힘 사이트의 학생 화면에서 "측정"으로 들어와 주세요.' };
 const EXPORT_HEADER = [
   'code', 'initials', 'gradeBand', 'group', 'consentDate', 'sessionCount', 'lastSessionAt',
   'lastWpm', 'lastLinesRead', 'lastTotalLines', 'lastReliable',

@@ -304,13 +304,13 @@
 
   function abortChangedScreen() {
     stopCamera();
-    showError('화면이 바뀌었어요', '측정 중에 화면 크기나 방향이 바뀌어 이 기록은 쓸 수 없습니다. 처음부터 다시 시작해 주세요.');
+    showError('화면이 바뀌었어요', '측정 중에 화면 크기나 방향이 바뀌어 이 기록은 쓸 수 없어요. 처음부터 다시 시작해 주세요.');
   }
 
   async function startCamera() {
     const wg = window.webgazer;
     if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      throw new Error('카메라는 https 주소 또는 localhost에서만 쓸 수 있습니다.');
+      throw new Error('카메라는 https 주소 또는 localhost에서만 쓸 수 있어요.');
     }
     wg.params.faceMeshSolutionPath = '/vendor/mediapipe/face_mesh';
     wg.saveDataAcrossSessions(false);
@@ -348,7 +348,7 @@
       // A phone (also when turned sideways) cannot be fixed by turning it: say so (screen-size.js).
       if (window.ReadingApp.screenSize.phoneRefusal({ viewportW: window.innerWidth, screenW: window.screen.width, screenH: window.screen.height })) return show('s-small');
       show('s-setup');
-      return setupError('화면이 작아 지문이 다 들어오지 않습니다. 기기를 가로로 돌려 보거나 더 큰 화면에서 측정해 주세요.');
+      return setupError('화면이 작아 지문이 다 들어오지 않아요. 기기를 가로로 돌려 보거나 더 큰 화면에서 측정해 주세요.');
     }
     show('s-setup');
     $('start').disabled = true;
@@ -603,13 +603,13 @@
   // ---- init -------------------------------------------------------------------------------
   async function init() {
     const id = new URLSearchParams(location.search).get('child');
-    if (!/^\d{1,15}$/.test(id || '')) return showError('아이를 찾을 수 없습니다', '아이 목록에서 측정 시작을 눌러 주세요.');
+    if (!/^\d{1,15}$/.test(id || '')) return showError('아이를 찾을 수 없어요', '아이 목록에서 측정 시작을 눌러 주세요.');
     // Say it right away on a phone, before the setup screen and its Start button.
     if (phoneRefused()) return show('s-small');
     try {
       const list = await api.get('/api/children');
       child = list.find((c) => String(c.id) === id);
-      if (!child) return showError('아이를 찾을 수 없습니다', '아이 목록에서 다시 선택해 주세요.');
+      if (!child) return showError('아이를 찾을 수 없어요', '아이 목록에서 다시 선택해 주세요.');
       // After the list call: it tells the page whether this is a student session (data-role).
       aid = parseAid(location.search, isStaffRole(document.documentElement.dataset.role));
       paceBaseReq = usesPace() ? loadPaceBase() : null; // started now, awaited at 시작; never rejects
@@ -617,7 +617,7 @@
       passages = await api.get(`/api/passages?gradeBand=${encodeURIComponent(child.gradeBand)}`);
       pool = await loadSuggestions().catch(() => null); // no pool (or an older server): sample passages
     } catch (err) {
-      return showError('불러오지 못했습니다', err.message);
+      return showError('불러오지 못했어요', err.message);
     }
     $('child-code').textContent = child.code;
     $('child-line').textContent = `이니셜 ${child.initials} · ${GRADE_LABEL[child.gradeBand] || ''} · 동의일 ${child.consentDate}`;

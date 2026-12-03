@@ -503,7 +503,7 @@ test('reset links: concurrency, disabled accounts, audit linkage, login limiter'
     const before = srv.db.prepare('SELECT COUNT(*) AS n FROM password_resets').get().n;
     const res = await call(srv, 'POST', `/api/admin/teachers/${u.id}/reset-link`, adminCookie);
     assert.equal(res.status, 409);
-    assert.deepEqual(await res.json(), { error: '비활성화된 계정은 재설정할 수 없습니다. 먼저 활성화해 주세요' });
+    assert.deepEqual(await res.json(), { error: '비활성화된 계정은 재설정할 수 없어요. 먼저 활성화해 주세요' });
     assert.equal(srv.db.prepare('SELECT COUNT(*) AS n FROM password_resets').get().n, before);
     await call(srv, 'POST', `/api/admin/teachers/${u.id}/enable`, adminCookie);
     assert.equal((await call(srv, 'POST', `/api/admin/teachers/${u.id}/reset-link`, adminCookie)).status, 201);

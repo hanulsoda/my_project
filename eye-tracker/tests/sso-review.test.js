@@ -6,7 +6,7 @@ const net = require('node:net');
 const { startTestServer } = require('./helpers');
 const { makePayload, signToken } = require('./sso-helpers');
 
-const GENERIC = { error: '이 학생 번호로는 등록할 수 없습니다. 다힘 사이트의 학생 화면에서 "측정"으로 들어와 주세요.' };
+const GENERIC = { error: '이 학생 번호로는 등록할 수 없어요. 다힘 사이트의 학생 화면에서 "측정"으로 들어와 주세요.' };
 
 function post(srv, cookie, body) {
   return fetch(`${srv.url}/api/children`, {
@@ -76,7 +76,7 @@ test('F2: a teacher cannot claim an arbitrary academy student number', async (t)
   assert.equal((await post(s, d.cookie, { ...base, code: 'D1', externalStudentId: '0999' })).status, 201);
   const dup = await post(s, d.cookie, { ...base, code: 'D2', externalStudentId: '0123' });
   assert.equal(dup.status, 409);
-  assert.deepEqual(await dup.json(), { error: '이미 등록된 학생입니다' });
+  assert.deepEqual(await dup.json(), { error: '이미 등록된 학생이에요' });
 
   // /api/me tells the page which student this session was launched for.
   assert.equal((await (await fetch(`${s.url}/api/me`, { headers: { cookie: a.cookie } })).json()).launchStudentId, '0123');

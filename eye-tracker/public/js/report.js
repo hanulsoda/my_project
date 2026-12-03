@@ -49,7 +49,7 @@
     $('ref-badge').hidden = !ref;
     $('ref-banner').hidden = !ref;
     $('retry-card').hidden = !ref;
-    $('fail-banner').textContent = view.banner || '';
+    $('fail-banner').textContent = view.banner ? '측정이 제대로 되지 않았습니다.' : '';
     $('fail-banner').hidden = !view.banner;
 
     // A reading aid (끊어 읽기 표시 / 속도 띠) was on: say so, and keep the record apart from plain ones.
