@@ -312,3 +312,18 @@ test('report page: the aid banner exists and report.js fills it from aidNote', (
   assert.match(js, /glanceSentence\(m, [^)]*aid\)/);
   assert.match(js, /aided:/);
 });
+
+test('trendSentence: a session on a passage outside the trend says it is not one of the points', () => {
+  const r = (i, wpm) => ({ startedAt: i, wpm, regressionRate: 0.1, reliable: true });
+  assert.equal(trendSentence([r(1, 98), r(2, 104)], { referenceOnly: false, aided: false, otherPassage: true }),
+    '이번 측정은 기준 지문이 아닌 글을 읽은 기록이라 추이에 넣지 않았습니다. 기준 지문을 읽은 기록 2건만 표시합니다.');
+  assert.equal(trendSentence([], { referenceOnly: false, aided: false, otherPassage: true }),
+    '이번 측정은 기준 지문이 아닌 글을 읽은 기록이라 추이에 넣지 않았습니다. 기준 지문을 읽은 기록이 아직 없습니다.');
+  // The more specific reasons keep their own sentence.
+  assert.equal(trendSentence([r(1, 98)], { referenceOnly: false, aided: true, otherPassage: true }), trendSentence([r(1, 98)], { referenceOnly: false, aided: true }));
+  assert.equal(trendSentence([r(1, 98)], { referenceOnly: true, otherPassage: true }), trendSentence([r(1, 98)], { referenceOnly: true }));
+  // A session that is one of the points is unchanged.
+  assert.equal(trendSentence([r(1, 98), r(2, 104)], { referenceOnly: false, otherPassage: false }), trendSentence([r(1, 98), r(2, 104)], { referenceOnly: false }));
+  const js = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'public', 'js', 'report.js'), 'utf8');
+  assert.match(js, /otherPassage: !data\.trend\.some\(\(p\) => p\.startedAt === startedAt\)/, 'report.js tells the sentence when this session is not in the trend');
+});

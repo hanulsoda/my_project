@@ -76,7 +76,9 @@
     $('suggest').hidden = ref;
 
     $('trend').replaceChildren(trendChart(points, { width: 318, height: 190, gridSteps: 3, valueLabels: true, legend: false }));
-    $('trend-text').textContent = trendSentence(points, { referenceOnly: ref, aided: Boolean(note) });
+    $('trend-text').textContent = trendSentence(points, {
+      referenceOnly: ref, aided: Boolean(note), otherPassage: !data.trend.some((p) => p.startedAt === startedAt),
+    });
     $('status').hidden = true;
     $('content').hidden = false;
   }

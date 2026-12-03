@@ -56,12 +56,18 @@
   const ro = (n) => ([0, 3, 6].includes(Math.abs(Math.round(n)) % 10) ? '으로' : '로');
 
   // One-sentence text alternative under the report chart. points: what the chart draws.
-  function trendSentence(points, { referenceOnly, aided }) {
+  // otherPassage: this session read a passage that is not in the trend (not the reference passage).
+  function trendSentence(points, { referenceOnly, aided, otherPassage }) {
     const reliable = points.filter(isReliable);
     if (aided && !referenceOnly) {
       return points.length
         ? `이번 측정은 읽기 도움을 켠 기록이라 추이에 넣지 않았습니다. 도움 없이 기준 지문을 읽은 기록 ${points.length}건만 표시합니다.`
         : '이번 측정은 읽기 도움을 켠 기록이라 추이에 넣지 않았습니다. 도움 없이 기준 지문을 읽은 기록이 아직 없습니다.';
+    }
+    if (otherPassage && !referenceOnly) {
+      return points.length
+        ? `이번 측정은 기준 지문이 아닌 글을 읽은 기록이라 추이에 넣지 않았습니다. 기준 지문을 읽은 기록 ${points.length}건만 표시합니다.`
+        : '이번 측정은 기준 지문이 아닌 글을 읽은 기록이라 추이에 넣지 않았습니다. 기준 지문을 읽은 기록이 아직 없습니다.';
     }
     if (referenceOnly) {
       return reliable.length
