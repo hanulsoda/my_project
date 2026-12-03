@@ -175,3 +175,20 @@ test('the child code in the setup summary is never broken across lines', () => {
   const css = read('css/read.css');
   assert.match(css, /\.child-summary strong \{ font-size: 20px; line-height: 1\.4; white-space: nowrap; \}/);
 });
+
+// Figma 153:394 (upright tablet, four states). Three 288px cards need 1024px; below that they wrapped
+// into two and one. The academy stands its tablets upright, so this is the screen most children see.
+test('below 1024px the three ready cards are rows, one under the other', () => {
+  const css = read('css/read.css');
+  const block = (css.match(/@media \(max-width: 1023px\) \{\n([\s\S]*?)\n\}\n/) || [])[1] || '';
+  assert.match(block, /\.ready-cards \{ flex-direction: column; flex-wrap: nowrap; align-self: stretch; gap: var\(--space-12\); \}/);
+  assert.match(block, /\.ready-card \{ flex-direction: row; align-items: center; gap: var\(--space-16\); width: auto; padding: var\(--space-16\) var\(--space-20\); \}/);
+  assert.match(block, /\.ready-card\[data-state="adjust"\] \{ padding: calc\(var\(--space-16\) - 1px\) calc\(var\(--space-20\) - 1px\); \}/);
+  assert.match(block, /\.ready-card-label \{ flex: none; width: 112px; \}/);
+  assert.match(block, /\.ready-card-hint \{ flex: 1; \}/);
+  assert.ok(css.indexOf('@media (max-width: 1023px)') > css.indexOf('.ready-card[data-state="adjust"] { border'), 'the rows come after the card rules they change');
+  const map = JSON.parse(fs.readFileSync(path.join(PUBLIC, '..', 'docs', 'figma-map.json'), 'utf8'));
+  const rows = map.blocks.find((b) => b.code === 'public/css/read.css#Upright tablet');
+  assert.deepEqual(rows && rows.figma, ['153:409', '153:427', '153:448', '153:467']);
+  assert.ok(!map.pages['read.html'].includes('27:600'), 'the old 준비됐나요 group is no longer a source of the page');
+});

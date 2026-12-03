@@ -39,7 +39,6 @@
     "read.html": [
       "25:839",
       "27:537",
-      "27:600",
       "28:201",
       "28:267",
       "29:1793",
@@ -285,6 +284,17 @@
         "149:805"
       ],
       "order": "code first (earlier); the old frame showed a skeleton inside the setup layout, redrawn in Figma from the code on 2026-12-03"
+    },
+    {
+      "name": "자리 잡기 — 세로 화면(1024px 미만)에서 상태 카드 3개를 한 줄씩 (다 좋아요 · 맞추는 중 · 얼굴 없음 · 카메라 켜는 중)",
+      "code": "public/css/read.css#Upright tablet",
+      "figma": [
+        "153:409",
+        "153:427",
+        "153:448",
+        "153:467"
+      ],
+      "order": "Figma frames first (2026-12-03), then the rows in read.css; before, the cards wrapped into two and one with no frame for it"
     }
   ],
   "gaps": []

@@ -213,6 +213,14 @@ label.select-field select {
 .ready-child-note[data-kind="noface"] .note-eye { display: block; }
 .ready-teacher { margin: 0; max-width: 640px; font-size: 14px; line-height: 1.5; color: var(--text-muted); }
 @media (min-width: 1200px) { .ready-card { width: 352px; } .ready-preview { width: 272px; height: 204px; } #s-ready { padding: var(--space-24) var(--space-64); } }
+/* Upright tablet (Figma 153:394): three 288px cards need 1024px, so below that each card is a row. */
+@media (max-width: 1023px) {
+  .ready-cards { flex-direction: column; flex-wrap: nowrap; align-self: stretch; gap: var(--space-12); }
+  .ready-card { flex-direction: row; align-items: center; gap: var(--space-16); width: auto; padding: var(--space-16) var(--space-20); }
+  .ready-card[data-state="adjust"] { padding: calc(var(--space-16) - 1px) calc(var(--space-20) - 1px); }
+  .ready-card-label { flex: none; width: 112px; }
+  .ready-card-hint { flex: 1; }
+}
 
 /* ---- ② 보정 확인: 5 words to read aloud (overlay) and the result (Figma 80:347) ---------------- */
 /* .check-word is a zero-size anchor that read.js moves to the target coordinate (translate); the word
