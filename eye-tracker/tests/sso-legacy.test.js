@@ -1,5 +1,5 @@
 'use strict';
-// Separate logins are gone: password login, invites and reset links answer 404 unless the
+// Separate logins are gone: password login and invites answer 404 unless the
 // break-glass flag ALLOW_PASSWORD_LOGIN=1 is set (the other test files run with it on).
 const { startTestServer } = require('./helpers');
 const test = require('node:test');
@@ -36,14 +36,11 @@ const LEGACY = [
   ['POST', '/api/login', { email: 'a@example.test', password: 'whatever-123' }],
   ['POST', '/API/LOGIN', { email: 'a@example.test', password: 'whatever-123' }],
   ['POST', '/api/invites/sometoken/accept', { password: 'whatever-123' }],
-  ['POST', '/api/password-reset/sometoken', { password: 'whatever-123' }],
   ['GET', '/api/admin/invites'],
   ['POST', '/api/admin/invites', { email: 'x@example.test' }],
   ['DELETE', '/api/admin/invites/1'],
-  ['POST', '/api/admin/teachers/1/reset-link'],
   ['GET', '/invite.html'],
   ['GET', '/login.html'],
-  ['GET', '/reset.html'],
   ['GET', '/js/invite.js'],
   ['GET', '/js/login.js'],
 ];

@@ -17,7 +17,7 @@ async function bootstrap(db, config, env, log = console) {
   }
   if (!config.academyUrl) log.warn('ACADEMY_URL is not set or not an http(s) URL: the "다힘 사이트로" links have nowhere to go');
   if (!config.allowPasswordLogin) return false;
-  log.warn('ALLOW_PASSWORD_LOGIN=1: password login, invites and reset links are ON (break-glass); turn it off again afterwards');
+  log.warn('ALLOW_PASSWORD_LOGIN=1: password login and invites are ON (break-glass); turn it off again afterwards');
   const created = await ensureFirstAdmin(db, { email: env.ADMIN_EMAIL, password: env.ADMIN_PASSWORD });
   if (created) log.log(`created first admin ${env.ADMIN_EMAIL}`);
   else if (!db.prepare('SELECT 1 FROM users LIMIT 1').get()) {

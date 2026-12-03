@@ -56,7 +56,7 @@ function setSidCookie(res, value, maxAgeSec) {
 // A hash to burn scrypt time on when the email is unknown (keeps login timing uniform).
 let dummyHash;
 
-// config.allowPasswordLogin: the password, invite and reset routes exist only when it is true.
+// config.allowPasswordLogin: the password and invite routes exist only when it is true.
 function createAuth({ db, now = Date.now, config = {} }) {
   const allowPasswordLogin = config.allowPasswordLogin === true;
   const loginLimiter = createLoginLimiter({ now });
@@ -285,12 +285,9 @@ function createAuth({ db, now = Date.now, config = {} }) {
     } catch (err) { next(err); }
   });
 
-  // A password reset ends any login lockout the account had collected (key = normalized email).
-  const clearLoginLimit = (email) => loginLimiter.clear(normEmail(email));
-
   return {
     router, requireTeacher, requireAdmin, requireTeacherOrStudent, authenticate, authenticateStudent,
-    endSession, startUserSession, startStudentSession, clearLoginLimit,
+    endSession, startUserSession, startStudentSession,
   };
 }
 

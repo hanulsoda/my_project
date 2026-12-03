@@ -1,8 +1,6 @@
 'use strict';
-const crypto = require('node:crypto');
 const fs = require('node:fs');
 const express = require('express');
-const { sha256Hex } = require('../auth');
 const { disableUser, enableUser } = require('../admin-cli');
 const { audit } = require('../audit');
 const { NOT_FOUND } = require('./children');
@@ -11,7 +9,6 @@ const { passageLevel } = require('../passages');
 const { fieldSummary, fieldRows } = require('../validation');
 const { makeDownloadCopy } = require('../backup');
 
-const RESET_TTL_MS = 24 * 60 * 60 * 1000;
 const AUDIT_DEFAULT_LIMIT = 100;
 const AUDIT_MAX_LIMIT = 500;
 const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
@@ -32,11 +29,11 @@ function toTeacher(r) {
 }
 
 // Mounted at /api/admin behind requireAdmin (app.js). Account upkeep reuses the operator CLI's
-// helpers so the web and the CLI cannot drift apart. Nothing here returns a hash or a token
-// except the one-time reset link, which is the point of that call.
+// helpers so the web and the CLI cannot drift apart. Nothing here returns a hash or a token.
 // Listing and disabling/enabling accounts always works (a disabled account is refused at /sso
-// too). Reset links and invites are the legacy password flows: they exist only with
-// config.allowPasswordLogin (ALLOW_PASSWORD_LOGIN=1).
+// too). Invites are the legacy password flow: they exist only with config.allowPasswordLogin
+// (ALLOW_PASSWORD_LOGIN=1). A forgotten password is set with the CLI (set-password); there is
+// no reset link.
 function createAdminRouter({ db, now, config = {} }) {
   const legacy = config.allowPasswordLogin === true;
   const q = {
@@ -48,9 +45,6 @@ function createAdminRouter({ db, now, config = {} }) {
       `SELECT u.id, u.email, u.role, u.disabled_at, u.created_at, u.last_login_at, u.external_id,
               (SELECT COUNT(*) FROM children c WHERE c.teacher_id = u.id) AS child_count
        FROM users u WHERE u.id = ?`),
-    expireResets: db.prepare('UPDATE password_resets SET used_at = ? WHERE user_id = ? AND used_at IS NULL'),
-    insertReset: db.prepare(
-      'INSERT INTO password_resets (user_id, token_hash, created_at, expires_at, created_by) VALUES (?, ?, ?, ?, ?) RETURNING id'),
     pendingInvites: db.prepare(
       'SELECT id, email, expires_at FROM invites WHERE used_at IS NULL AND expires_at > ? ORDER BY id'),
     revokeInvite: db.prepare('UPDATE invites SET used_at = ? WHERE id = ? AND used_at IS NULL AND expires_at > ?'),
@@ -98,24 +92,6 @@ function createAdminRouter({ db, now, config = {} }) {
       audit(db, now, req.user.id, 'teacher.enable', `user:${target.id}`);
     }
     res.json(toTeacher(q.teacher.get(target.id)));
-  });
-
-  // One-time reset link. Only sha256(token) is stored; a new link retires the user's earlier
-  // unused ones (those answer 410 like any spent link).
-  // A disabled account gets no link: a reset must never be a way back in, and enabling is its own
-  // explicit, audited step.
-  if (legacy) router.post('/teachers/:id/reset-link', loadTeacher, (req, res) => {
-    if (req.target.disabled_at !== null) {
-      return res.status(409).json({ error: '비활성화된 계정은 재설정할 수 없어요. 먼저 활성화해 주세요' });
-    }
-    const token = crypto.randomBytes(24).toString('base64url');
-    const expiresAt = now() + RESET_TTL_MS;
-    const resetId = db.transaction(() => {
-      q.expireResets.run(now(), req.target.id);
-      return q.insertReset.get(req.target.id, sha256Hex(token), now(), expiresAt, req.user.id).id;
-    })();
-    audit(db, now, req.user.id, 'reset.create', `user:${req.target.id}`, `reset=${resetId}`);
-    res.status(201).json({ url: `/reset.html?token=${token}`, expiresAt });
   });
 
   if (legacy) router.get('/invites', (req, res) => {

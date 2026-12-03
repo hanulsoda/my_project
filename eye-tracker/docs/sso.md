@@ -48,7 +48,7 @@ GET /sso (읽기 시선 기록, server/routes/sso.js)
 |---|---|
 | `SSO_SECRET` | 다힘의 `DAHIM_READING_SECRET`과 같은 값. 32자 이상. 없거나 짧거나 `change-me...` 그대로면 SSO 꺼짐(`/sso`가 503) |
 | `ACADEMY_URL` | 다힘 사이트 주소(http/https). 안내 페이지 버튼, 첫 화면 버튼, 로그아웃(`/academy`)이 이리로 감 |
-| `ALLOW_PASSWORD_LOGIN` | `1`일 때만 예전 비밀번호 로그인·초대·재설정이 열림(비상용). 기본 꺼짐 |
+| `ALLOW_PASSWORD_LOGIN` | `1`일 때만 예전 비밀번호 로그인·초대가 열림(비상용). 기본 꺼짐 |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | `ALLOW_PASSWORD_LOGIN=1`이고 사용자가 없을 때만 첫 관리자 생성 |
 
 ## 4. 계정과 세션
@@ -92,8 +92,9 @@ GET /sso (읽기 시선 기록, server/routes/sso.js)
 2. `/login.html`에서 비밀번호 계정으로 로그인합니다. 계정이 없으면 `ADMIN_EMAIL`/`ADMIN_PASSWORD`(사용자가 하나도 없을 때만) 또는
    CLI로 비밀번호를 정합니다: `printf %s "$PW" | docker exec -i dahim-reading node server/admin-cli.js set-password <email>`
    (SSO로 만들어진 계정도 이메일 칸 `teacher-12@sso.invalid`로 지정 가능).
-3. 일이 끝나면 `ALLOW_PASSWORD_LOGIN=0`으로 되돌리고 재시작합니다. 꺼져 있으면 `/api/login`, `/api/invites/*`, `/api/password-reset/*`,
-   `/api/admin/invites*`, `/api/admin/teachers/:id/reset-link`, `/login.html`, `/invite.html`, `/reset.html`은 모두 404입니다.
+   비밀번호를 잊었을 때도 같은 명령을 씁니다. 화면에서 만드는 비밀번호 재설정 링크는 없습니다(2026-12-03에 없앰, `docs/operations.md` 2절).
+3. 일이 끝나면 `ALLOW_PASSWORD_LOGIN=0`으로 되돌리고 재시작합니다. 꺼져 있으면 `/api/login`, `/api/invites/*`,
+   `/api/admin/invites*`, `/login.html`, `/invite.html`은 모두 404입니다.
 
 ## 8. 비밀값 교체
 `deploy/academy-site/README.md`의 "비밀값 바꾸기"를 따릅니다. 요약: 새 값 생성 → 읽기 서버 `SSO_SECRET` 바꾸고 재시작 → 다힘 `DAHIM_READING_SECRET` 바꿈 → 확인.
