@@ -213,7 +213,7 @@ test('single-line passage works', () => {
 });
 
 const KEYS = [
-  'completed', 'detail', 'driftPx', 'durationSec', 'dwellMsByWord', 'lineDwellMs', 'linesRead', 'longDwellLines',
+  'completed', 'detail', 'driftPx', 'durationSec', 'dwellMsByWord', 'issues', 'lineDwellMs', 'linesRead', 'longDwellLines',
   'longDwellWords', 'quality', 'regressions', 'reliable', 'skippedLines', 'totalLines', 'wordsRead', 'wpm',
 ];
 
@@ -379,3 +379,101 @@ test('a stray fixation on the last line while on line 2 neither completes nor in
   }
 });
 
+
+// ---- reason codes (`issues`) are part of the stored metrics, with or without debug ----------
+const frozen = (n = 300) => Array.from({ length: n }, (_, k) => ({ t: k * STEP, x: 640, y: 400 }));
+
+test('a reliable session has issues []', () => {
+  const m = computeLineMetrics(reader(all(8), { seed: 21 }).samples, layout(8), SCREEN);
+  assert.equal(m.reliable, true);
+  assert.deepEqual(m.issues, []);
+});
+
+test('an unreliable session lists its reason codes without debug', () => {
+  const m = computeLineMetrics(frozen(), layout(8), SCREEN);
+  assert.equal(m.reliable, false);
+  assert.ok(Array.isArray(m.issues) && m.issues.length > 0, JSON.stringify(m.issues));
+  assert.ok(m.issues.every((c) => typeof c === 'string' && c.length > 0));
+  assert.equal(new Set(m.issues).size, m.issues.length);
+  assert.equal('debug' in m, false);
+  // the codes are the ones the debug output reports
+  assert.deepEqual(m.issues, computeLineMetrics(frozen(), layout(8), SCREEN, { debug: true }).debug.issues);
+});
+
+test('no data gives issues ["no-data"], the same as the debug output', () => {
+  const words = layout(3);
+  for (const s of [[], nulls(0, 2000)]) {
+    const m = computeLineMetrics(s, words, SCREEN);
+    assert.deepEqual(m.issues, ['no-data']);
+    assert.deepEqual(computeLineMetrics(s, words, SCREEN, { debug: true }).debug.issues, ['no-data']);
+  }
+  assert.deepEqual(computeLineMetrics(frozen(), null, SCREEN).issues, ['no-data']);
+});
+
+test('multi-page issues are the union in first-seen order without duplicates', () => {
+  const L = sim.simLayout({ nLines: 4 });
+  const words = [];
+  for (let p = 0; p < 2; p++) for (const w of L.words) words.push({ ...w, i: words.length, line: w.line + p * 4, page: p });
+  const pageWords = (p) => L.words.map((w) => ({ ...w }));
+  // One page of 4 lines read with big y noise: unreliable, with several reason codes.
+  const page = (seed, noise, p, t0) => {
+    const rng = sim.makeRng(seed);
+    const normal = sim.makeNormal(rng);
+    const r = sim.renderPlan(sim.planLines(L, [0, 1, 2, 3], rng, normal, { sy: noise }), { seed: seed + 9 });
+    return sim.nullTail(r).map((s) => ({ ...s, t: s.t + t0, page: p }));
+  };
+  const strip = (arr) => arr.map(({ page: _p, ...rest }) => rest);
+  const issuesOf = (samples) => computeLineMetrics(strip(samples), pageWords(), SCREEN).issues;
+
+  const a = page(1, 150, 0, 0);
+  const b = page(2, 150, 1, a[a.length - 1].t + 1000);
+  const ia = issuesOf(a);
+  const ib = issuesOf(b);
+  assert.ok(ia.length >= 3 && ib.length > ia.length, `${ia} / ${ib}`);
+  const expected = [...ia];
+  for (const c of ib) if (!expected.includes(c)) expected.push(c);
+  assert.ok(ia.length + ib.length > expected.length, 'the pages share codes, so duplicates must collapse');
+  const m = computeLineMetrics([...a, ...b], words, SCREEN);
+  assert.deepEqual(m.issues, expected);
+  assert.equal(m.reliable, false);
+  assert.equal(m.reliable, m.issues.length === 0);
+  // page order decides first-seen order
+  const m2 = computeLineMetrics([...b.map((s) => ({ ...s, page: 0, t: s.t - b[0].t })), ...a.map((s) => ({ ...s, page: 1, t: s.t + 100000 }))], words, SCREEN);
+  const expected2 = [...ib];
+  for (const c of ia) if (!expected2.includes(c)) expected2.push(c);
+  assert.deepEqual(m2.issues, expected2);
+  // a page read well adds nothing; a fully reliable two-page session has no codes
+  const good = (seed, p, t0) => reader(all(4), { seed, t0 }).samples.map((s) => ({ ...s, page: p }));
+  const g0 = good(41, 0, 0);
+  const g1 = good(42, 1, g0[g0.length - 1].t + 1000);
+  const mg = computeLineMetrics([...g0, ...g1], words.map((w) => ({ ...w, y: TOP + (w.line % 4) * PITCH, h: 32 })), SCREEN);
+  assert.equal(mg.reliable, mg.issues.length === 0);
+  // a multi-page session with no layout at all
+  assert.deepEqual(computeLineMetrics([], [{ page: 0 }, { page: 1 }], SCREEN).issues, ['no-data']);
+});
+
+test('reliable equals issues.length === 0 over the existing scenario seeds', () => {
+  const { GROUPS, LAPTOP } = require('./line-scenarios');
+  let checked = 0;
+  let sawReliable = 0;
+  let sawUnreliable = 0;
+  for (const group of Object.keys(GROUPS)) {
+    for (const name of Object.keys(GROUPS[group])) {
+      for (const seed of [3000, 3001]) {
+        const b = GROUPS[group][name](seed);
+        let samples = b.samples;
+        if (!samples) {
+          const r = sim.renderPlan(b.plan, { ...(b.render || {}), seed: seed + 1000 });
+          samples = b.post ? b.post(r) : sim.nullTail(r);
+        }
+        const m = computeLineMetrics(samples, b.L.words, b.screen || LAPTOP);
+        assert.ok(Array.isArray(m.issues), `${group}/${name}`);
+        assert.equal(m.reliable, m.issues.length === 0, `${group}/${name} seed ${seed}: ${JSON.stringify(m.issues)}`);
+        assert.equal(new Set(m.issues).size, m.issues.length);
+        if (m.reliable) sawReliable++; else sawUnreliable++;
+        checked++;
+      }
+    }
+  }
+  assert.ok(checked > 50 && sawReliable > 0 && sawUnreliable > 0, `${checked} ${sawReliable} ${sawUnreliable}`);
+});

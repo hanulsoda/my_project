@@ -138,6 +138,9 @@ function emptyLineMetrics(totalLines) {
     skippedLines: 0,
     quality: 0,
     reliable: false,
+    // Why a session is 참고용 (reason codes from reliabilityIssues; [] when reliable). Stored with
+    // the metrics for staff; never part of a public response (see publicMetrics in metrics.js).
+    issues: ['no-data'],
     detail: 'line',
     linesRead: 0,
     totalLines,
@@ -937,6 +940,7 @@ function computeOnePage(samples, words, screen, opts = {}) {
     metrics, edgeShare, gap: fit.gap, anomaly, counted, fixations, layout, offTextShare: offText / fixations.length, model, screen, passes, deepest,
   });
   metrics.reliable = issues.length === 0;
+  metrics.issues = issues;
 
   return withDebug(metrics, opts, { fixations, fixLine, yCorr, passes, model, gap: fit.gap, anomaly, issues, edgeShare, sys: sys / pitch });
 }
@@ -1040,6 +1044,9 @@ function combinePages(pages, words, screen, opts) {
   }
   metrics.completed = per.every((e) => e.m.completed);
   metrics.reliable = per.every((e) => e.m.reliable);
+  // union of the pages' reason codes, first seen first, no duplicates
+  metrics.issues = [];
+  for (const { m } of per) for (const i of m.issues) if (!metrics.issues.includes(i)) metrics.issues.push(i);
   metrics.quality = weight > 0 ? Math.min(1, Math.max(0, finite(quality / weight))) : 0;
   metrics.driftPx = weight > 0 ? finite(drift / weight) : 0;
   // Reading time is wall-clock from the first to the last counted fixation over all pages, so the

@@ -338,3 +338,32 @@ test('computeMetrics: a recording shorter than the tail window still counts its 
   const m = computeMetrics(gazeOver(words, [[0, 200], [1, 200]]), words, SCREEN);
   assert.equal(m.wordsRead, 2);
 });
+
+test('applyQualityRule keeps issues (reason codes are not figures)', () => {
+  const m = { ...computeMetrics([], makeWords(1, 5), SCREEN), detail: 'line', reliable: false, issues: ['quality', 'no-sweep'], lineDwellMs: [5, 6], longDwellLines: [1] };
+  const out = applyQualityRule(m);
+  assert.deepEqual(out.issues, ['quality', 'no-sweep']);
+  assert.deepEqual(out.lineDwellMs, []);
+  const ok = { ...m, reliable: true, issues: [] };
+  assert.deepEqual(applyQualityRule(ok).issues, []);
+});
+
+test('publicMetrics drops issues and still hides line figures for reference-only', () => {
+  const { publicMetrics } = require('../server/metrics');
+  const ref = {
+    wpm: 90, quality: 0.3, detail: 'line', reliable: false, issues: ['quality'], dwellMsByWord: [], longDwellWords: [],
+    lineDwellMs: [100, 200], longDwellLines: [1],
+  };
+  const out = publicMetrics(ref);
+  assert.equal('issues' in out, false);
+  assert.deepEqual(out.lineDwellMs, []);
+  assert.deepEqual(out.longDwellLines, []);
+  assert.equal(out.wpm, 90);
+  assert.deepEqual(ref.issues, ['quality'], 'input untouched');
+  assert.deepEqual(ref.lineDwellMs, [100, 200]);
+  const good = { wpm: 120, detail: 'line', reliable: true, issues: [], lineDwellMs: [100], longDwellLines: [] };
+  const g = publicMetrics(good);
+  assert.equal('issues' in g, false);
+  assert.deepEqual(g.lineDwellMs, [100]);
+  assert.equal('issues' in publicMetrics({ wpm: 1, detail: 'word' }), false, 'legacy rows unchanged');
+});

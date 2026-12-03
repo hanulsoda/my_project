@@ -1,7 +1,7 @@
 'use strict';
 const crypto = require('node:crypto');
 const express = require('express');
-const { applyQualityRule, isReferenceOnly } = require('../metrics');
+const { publicMetrics, isReferenceOnly } = require('../metrics');
 const { NOT_FOUND, scopeOf, auditCrossWrite } = require('./children');
 const { audit } = require('../audit');
 
@@ -61,7 +61,7 @@ function createReportsRouters({ db, now }) {
   // tells the chart which points are 참고용 (legacy rows: detail === 'line' was reference only).
   function trendFor(childId) {
     return q.trend.all(childId).map((r) => {
-      const m = applyQualityRule(JSON.parse(r.metrics_json));
+      const m = publicMetrics(JSON.parse(r.metrics_json));
       return {
         startedAt: r.started_at, wpm: m.wpm, regressions: m.regressions, skippedLines: m.skippedLines,
         quality: m.quality, reliable: !isReferenceOnly(m),
@@ -130,7 +130,7 @@ function createReportsRouters({ db, now }) {
     // Built field by field: nothing outside this whitelist (ids, teacher, samples, words) can leak.
     res.json({
       child: { initials: r.initials, gradeBand: r.grade_band },
-      session: { startedAt: r.started_at, metrics: applyQualityRule(JSON.parse(r.metrics_json)) },
+      session: { startedAt: r.started_at, metrics: publicMetrics(JSON.parse(r.metrics_json)) },
       trend: trendFor(r.child_id),
       disclaimer: DISCLAIMER,
     });

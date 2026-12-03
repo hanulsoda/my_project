@@ -214,4 +214,11 @@ function applyQualityRule(metrics) {
   return out;
 }
 
-module.exports = { detectFixations, assignToWords, computeMetrics, applyQualityRule, isReferenceOnly };
+// What a non-staff audience may see: the quality rule applied, and the 참고용 reason codes
+// (`issues`, staff only) removed. Returns a copy; the input is never altered.
+function publicMetrics(metrics) {
+  const { issues, ...rest } = applyQualityRule(metrics);
+  return rest;
+}
+
+module.exports = { detectFixations, assignToWords, computeMetrics, applyQualityRule, publicMetrics, isReferenceOnly };

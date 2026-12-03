@@ -346,3 +346,45 @@ test('aided reference sessions stay out of the trend and the parent report; plai
     assert.deepEqual(list.map((s) => s.aid).sort(), ['both', 'chunks', 'none', 'none', 'pace']);
   });
 });
+
+test('the public report and the trend never contain issues; the staff session list still does', async (t) => {
+  const srv = await startTestServer();
+  t.after(srv.close);
+  const cookie = await srv.loginAs('teacher');
+  const child = (await (await call(srv, 'POST', '/api/children', cookie, {
+    code: 'ISS-1', initials: 'KJ', gradeBand: 'elementary', consentDate: '2026-03-02',
+  })).json()).id;
+  const up = async (over) => {
+    srv.clock.advance(1000);
+    const res = await call(srv, 'POST', `/api/children/${child}/sessions`, cookie, payload(over));
+    assert.equal(res.status, 201);
+    return (await res.json()).id;
+  };
+  await up();
+  // A 참고용 reference session: gaze frozen in one spot, so it has reason codes.
+  const frozen = Array.from({ length: 300 }, (_, k) => ({ t: k * STEP, x: 640, y: 360 }));
+  const refOnly = await up({ samples: frozen });
+  await up({ samples: [] });
+
+  const stored = srv.db.prepare('SELECT metrics_json FROM read_sessions WHERE id = ?').get(refOnly).metrics_json;
+  const storedMetrics = JSON.parse(stored);
+  assert.equal(storedMetrics.reliable, false);
+  assert.ok(storedMetrics.issues.length > 0, 'the codes are stored');
+
+  const { token } = await (await call(srv, 'POST', `/api/sessions/${refOnly}/share`, cookie, {})).json();
+  const reportText = await (await call(srv, 'GET', `/api/report/${token}`)).text();
+  const trendText = await (await call(srv, 'GET', `/api/children/${child}/trend`, cookie)).text();
+  assert.ok(!reportText.includes('"issues"'), 'public report');
+  assert.ok(!trendText.includes('"issues"'), 'trend');
+  for (const code of storedMetrics.issues) assert.ok(!reportText.includes(`"${code}"`), code);
+  const report = JSON.parse(reportText);
+  assert.equal(report.session.metrics.reliable, false);
+  assert.deepEqual(report.session.metrics.lineDwellMs, [], 'line figures stay hidden');
+  assert.equal(report.trend.every((p) => !('issues' in p)), true);
+
+  const list = await (await call(srv, 'GET', `/api/children/${child}/sessions`, cookie)).json();
+  const row = list.find((s) => s.id === refOnly);
+  assert.deepEqual(row.metrics.issues, storedMetrics.issues);
+  assert.deepEqual(list.find((s) => s.metrics.reliable).metrics.issues, []);
+  assert.deepEqual(list.find((s) => s.metrics.issues.includes('no-data')).metrics.issues, ['no-data']);
+});
