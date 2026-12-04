@@ -4,10 +4,28 @@
 //
 // Every refusal is the same friendly page with no detail. The token is never logged, stored or
 // echoed: only its nonce is kept (sso_nonces), until exp + skew, to make each token single-use.
+//
+// Browser binding: the academy page sets a 5-minute cookie (reading_bind) and puts its sha256 in
+// the token, so a link sent to someone else does not sign their browser in as the sender. The
+// rule arms itself: nothing is enforced until one bound entry has been accepted (proof that the
+// academy side sends the cookie and it arrives here); after that, unbound entries are refused.
+const crypto = require('node:crypto');
 const express = require('express');
 const { verifyEntryToken, safeNext, nonceExpiryMs } = require('../sso-token');
 const { sendNotice } = require('../sso-page');
 const { audit } = require('../audit');
+const { readCookie } = require('../auth');
+
+const BIND_COOKIE = 'reading_bind';
+const BIND_VALUE_RE = /^[0-9a-f]{32}$/;
+
+// True when the request carries the cookie whose sha256 the (version 2) token names.
+function isBound(req, payload) {
+  if (payload.v !== 2) return false;
+  const value = readCookie(req, BIND_COOKIE);
+  if (!value || !BIND_VALUE_RE.test(value)) return false;
+  return crypto.timingSafeEqual(crypto.createHash('sha256').update(value).digest(), Buffer.from(payload.b, 'hex'));
+}
 
 const UNUSABLE_PASSWORD = '!sso'; // not "scrypt$..": verifyPassword can never accept it
 const ROLE_OF = { director: 'admin', teacher: 'teacher' };
@@ -22,6 +40,8 @@ function createSsoRouter({ db, now, config, auth }) {
     insertUser: db.prepare(
       'INSERT INTO users (email, pw_hash, role, created_at, external_id) VALUES (?, ?, ?, ?, ?) RETURNING id'),
     childByStudent: db.prepare('SELECT id, external_student_id FROM children WHERE external_student_id = ?'),
+    bindingArmed: db.prepare('SELECT 1 FROM sso_binding'),
+    armBinding: db.prepare('INSERT OR IGNORE INTO sso_binding (id, armed_at) VALUES (1, ?)'),
   };
 
   // Auto-provisions a staff account on its first visit. Returns the users row or null.
@@ -49,7 +69,11 @@ function createSsoRouter({ db, now, config, auth }) {
     const v = verifyEntryToken(req.query.t, { secret: config.ssoSecret, nowMs: now() });
     if (!v.ok) return refuse();
     const p = v.payload;
+    // Checked before the nonce, so opening the link elsewhere does not use the token up.
+    const bound = isBound(req, p);
+    if (!bound && q.bindingArmed.get()) return refuse();
     if (!consumeNonce(p.n, p.exp)) return refuse();
+    if (bound) q.armBinding.run(now());
 
     if (p.role === 'student') {
       const child = q.childByStudent.get(p.sid);

@@ -85,6 +85,12 @@ CREATE TABLE IF NOT EXISTS sso_nonces (
   nonce      TEXT PRIMARY KEY,
   expires_at INTEGER NOT NULL
 );
+-- One row once an entry token bound to its browser has been accepted; from then on /sso refuses
+-- unbound entries (routes/sso.js).
+CREATE TABLE IF NOT EXISTS sso_binding (
+  id       INTEGER PRIMARY KEY CHECK (id = 1),
+  armed_at INTEGER NOT NULL
+);
 -- A student's sign-in from the academy site. Kept apart from auth_sessions (which only ever
 -- resolve to a users row), so a student cookie can never pass as a teacher. Only sha256 of the
 -- cookie value is stored. external_student_id must still match the child on every request.
