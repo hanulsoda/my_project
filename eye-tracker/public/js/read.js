@@ -32,6 +32,7 @@
   let screenAtStart = null;
   let payload = null;
   let cameraOn = false;
+  let startAsked = false; // a start was tapped, or the saved-value start ran
   let fillMode = true; // 글자 크기: 꽉 채우기 (fill.js planReading) or 지문 기본 크기 (fitFontPx)
   let practiceOn = false;
   let plan = null; // fill plan
@@ -82,6 +83,17 @@
     window.ReadingApp.releaseCamera(document);
   }
   window.addEventListener('pagehide', stopCamera);
+  // A page brought back from the back/forward cache has its camera and tracker stopped: start over.
+  window.addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
+  // Leaving during the reading (home button, another app, screen lock) stops the frames while the
+  // clock runs on: the gap would be stored as part of an ordinary record. The reading ends instead.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'hidden' || !capture) return;
+    capture.stop();
+    capture = null;
+    stopCamera();
+    showError('측정이 멈췄어요', '읽는 중에 다른 화면으로 나갔다 와서 이 기록은 쓸 수 없어요. 처음부터 다시 시작해 주세요.');
+  });
 
   // ---- setup ------------------------------------------------------------------------------
   // Passage source. 기준 지문: the band's fixed reference passages (full text in the list). 새 지문:
@@ -339,6 +351,7 @@
   }
 
   async function onStart() {
+    startAsked = true;
     setupError('');
     if (phoneRefused()) return show('s-small');
     $('start').disabled = true;
@@ -477,6 +490,10 @@
   // "연습해 보기": a short practice text (not the passage, so the child does not pre-read it) with
   // the looked-at word coloured. Its gaze goes to the highlighter only and is never stored.
   function showPractice() {
+    show(null); // the 보정 확인 screen must not stay (focusable) under the text
+    // Laid out while displayed (hidden boxes measure 0x0), then revealed.
+    $('passage-wrap').hidden = false;
+    $('passage-wrap').classList.add('measuring');
     let boxes;
     if (fillMode) {
       const p = planText(PRACTICE_TEXT);
@@ -488,7 +505,6 @@
     }
     const spans = [...$('passage').querySelectorAll('span.w')];
     const maxDist = 2 * Math.max(...boxes.map((b) => b.h), 1);
-    $('passage-wrap').hidden = false;
     $('passage-wrap').classList.remove('measuring');
     setButtons('begin');
     practice = startPractice(window.webgazer, spans, boxes, { maxDist });
@@ -503,6 +519,7 @@
 
   function beginReading() {
     stopBand();
+    show(null); // the 보정 확인 screen must not stay (focusable) under the text
     if (geometryBroken()) return abortChangedScreen();
     screenAtStart = geometryOf(window); // before the layout: the layout must be for this geometry
     pageWords = [];
@@ -537,21 +554,27 @@
     const screen = { w: now.w, h: now.h };
     if (geometryBroken() || screen.w !== screenAtStart.w || screen.h !== screenAtStart.h) return abortChangedScreen();
     const words = fillMode ? pageWords : layoutPassage($('passage'), passage.text);
-    payload = { passageId: passage.id, screen, words, samples, aid };
+    // One key per finished reading: "다시 저장" sends the same key, so the server stores it once.
+    payload = { passageId: passage.id, screen, words, samples, aid, uploadId: crypto.randomUUID() };
     if (calibration) payload.calibration = calibration;
     stopCamera(); // nothing more is recorded: the light goes off before the record is sent
     await upload();
   }
 
+  const UPLOAD_TIMEOUT_MS = 60000; // a stalled connection must not leave the child on "저장하는 중"
+  const SIGNED_OUT_TEXT = '로그인 시간이 끝났어요. 다른 탭에서 다힘 사이트로 다시 들어온 뒤 ‘다시 저장’을 눌러 주세요.';
   async function upload() {
     show('s-sending');
     let res = null;
     try {
-      res = await api.post(`/api/children/${child.id}/sessions`, payload);
+      res = await api.post(`/api/children/${child.id}/sessions`, payload, { noRedirect: true, timeoutMs: UPLOAD_TIMEOUT_MS });
     } catch (err) {
       if (err.status === 403) return show('s-consent');
       // A student over the day's limit (server/routes/sessions.js): trying again cannot work.
       if (err.status === 429) { payload = null; return show('s-limit'); }
+      // Signed out while reading: the reading stays here; after signing in again in another tab
+      // (the cookie is shared) "다시 저장" sends it.
+      if (err.status === 401) { $('fail-text').textContent = SIGNED_OUT_TEXT; return show('s-fail'); }
       $('fail-text').textContent = err.message; // the fixed explanation is in read.html
       return show('s-fail');
     }
@@ -652,6 +675,9 @@
     show('s-setup');
     const saved = await loadProfile();
     if (!saved) { savedCheck = await loadLatestCheck(); return; } // a teacher's plain start: the hint only, no layout value
+    // The start was tapped before the saved value answered: that plain start stands. Starting again
+    // here would open the camera a second time and change the layout under the running flow.
+    if (startAsked) return;
     savedCheck = saved.data;
     profile = applyProfile(saved.data, { w: window.innerWidth, h: window.innerHeight });
     if (!profile) {

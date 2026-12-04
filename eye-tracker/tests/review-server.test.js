@@ -257,3 +257,46 @@ test('children CSV: the file name carries the Korean date, like the backup file'
   // The time column stays an unambiguous UTC instant.
   assert.match((await res.text()).split('\r\n')[1], /,2026-12-03T23:30:00\.000Z,/);
 });
+
+// ---- 9. "다시 저장" after a lost answer stored the same reading twice -------------------------------
+test('upload key: the same reading sent again is stored once and answered with the first id', async (t) => {
+  const { srv, staff, child } = await withChild(t, { externalStudentId: '0123' });
+  const student = await srv.ssoAs('student', '0123');
+  const count = () => srv.db.prepare('SELECT COUNT(*) AS n FROM read_sessions WHERE child_id = ?').get(child.id).n;
+  const post = (body, cookie) => call(srv, 'POST', `/api/children/${child.id}/sessions`, cookie, body);
+  const key = '3f2b8c1e-7d44-4a0b-9c55-0123456789ab';
+  const body = { ...reading(ALL, 3), uploadId: key };
+
+  const first = await post(body, student);
+  assert.equal(first.status, 201);
+  const { id } = await first.json();
+  srv.clock.advance(5000);
+  const again = await post(body, student);
+  assert.equal(again.status, 200);
+  assert.deepEqual(await again.json(), { id }, 'a student still gets the id only');
+  assert.equal(count(), 1);
+
+  // Staff get the stored figures back, as on the first answer.
+  const staffAgain = await post(body, staff);
+  assert.equal(staffAgain.status, 200);
+  const sb = await staffAgain.json();
+  assert.equal(sb.id, id);
+  assert.equal(sb.metrics.reliable, true);
+  assert.equal(count(), 1);
+
+  // Another key, or none (an older page), is a new reading.
+  assert.equal((await post({ ...body, uploadId: '00000000-0000-4000-8000-000000000001' }, staff)).status, 201);
+  assert.equal((await post(reading(ALL, 3), staff)).status, 201);
+  assert.equal((await post(reading(ALL, 3), staff)).status, 201);
+  assert.equal(count(), 4);
+
+  // The key belongs to one child: the same key for another child is that child's own reading.
+  const other = await (await call(srv, 'POST', '/api/children', staff, { code: 'S2', initials: 'LS', gradeBand: 'elementary', consentDate: '2026-03-01' })).json();
+  assert.equal((await call(srv, 'POST', `/api/children/${other.id}/sessions`, staff, body)).status, 201);
+
+  for (const bad of ['', 'x', 42, null, 'a'.repeat(37), '3f2b8c1e-7d44-4a0b-9c55-0123456789a!']) {
+    const res = await post({ ...reading(ALL, 3), uploadId: bad }, staff);
+    assert.equal(res.status, 400, JSON.stringify(bad));
+    assert.match((await res.json()).error, /uploadId/);
+  }
+});

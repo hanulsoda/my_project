@@ -122,6 +122,10 @@ function migrate(db) {
   addColumn('read_sessions', 'aid', 'TEXT');
   // Teacher's observation of the reading ({completed, jumps, at}), or NULL (routes/sessions.js validateObservation).
   addColumn('read_sessions', 'observation_json', 'TEXT');
+  // The key the reading page gives one finished reading (routes/sessions.js): the same reading sent
+  // again ("다시 저장" after a lost answer) is not stored twice. NULL for rows without one.
+  addColumn('read_sessions', 'upload_id', 'TEXT');
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_read_sessions_upload ON read_sessions(child_id, upload_id) WHERE upload_id IS NOT NULL');
   // invites predate the id handle (the token must never be exposed): number the old rows by rowid.
   addColumn('invites', 'id', 'INTEGER');
   db.exec('UPDATE invites SET id = rowid WHERE id IS NULL');

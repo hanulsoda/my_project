@@ -62,6 +62,9 @@
   // Resolves true only for the confirming button.
   function confirmDialog({ title, body, ok, items, warn }) {
     const dlg = $('confirm');
+    // One question at a time: a second call would rewrite the open dialog and add its own listeners
+    // to the same buttons, so one press would answer both (two children deleted by one 삭제).
+    if (dlg.open) return Promise.resolve(false);
     const opener = document.activeElement;
     $('confirm-title').textContent = title;
     $('confirm-body').textContent = body;
