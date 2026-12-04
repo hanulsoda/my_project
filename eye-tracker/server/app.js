@@ -48,12 +48,39 @@ function normalizeConfig(config) {
   };
 }
 
+// Content-Security-Policy, sent with every response. Scripts come from this site only (no inline
+// script, no other host), nothing may frame the site, forms and fetches stay here. Styles also
+// allow inline (style attributes set from JS) and the Pretendard files on jsDelivr.
+// The two pages that load the eye tracker additionally allow eval: the MediaPipe loader in
+// public/vendor calls it, and without it the camera step never starts.
+const csp = (scriptSrc) => [
+  "default-src 'self'",
+  `script-src ${scriptSrc}`,
+  "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net",
+  "font-src 'self' data: https://cdn.jsdelivr.net",
+  "img-src 'self' data: blob:",
+  "media-src 'self' blob: mediastream:",
+  "connect-src 'self'",
+  "worker-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join('; ');
+const CSP = csp("'self'");
+const CSP_TRACKER = csp("'self' 'unsafe-eval' 'wasm-unsafe-eval'");
+const TRACKER_PAGES = /^\/(read|measure)\.html$/;
+
 // `now` is the single clock for every expiry check, so tests can time-travel.
 // `config` comes from the environment by default (server/config.js); tests pass their own.
 function createApp({ db, now = Date.now, config = loadConfig(process.env) }) {
   const cfg = normalizeConfig(config);
   const app = express();
   app.disable('x-powered-by');
+  app.use((req, res, next) => {
+    res.set('Content-Security-Policy', TRACKER_PAGES.test(req.path) ? CSP_TRACKER : CSP);
+    next();
+  });
 
   const auth = createAuth({ db, now, config: cfg });
   const { childSessions, sessions } = createSessionsRouters({ db, now });
