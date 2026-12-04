@@ -107,8 +107,9 @@ function validateUpload(body) {
 
   const passage = typeof passageId === 'string' ? getPassage(passageId) : null;
   if (!passage) return { error: 'unknown passageId' };
-  if (!isObj(screen) || !isNum(screen.w) || !isNum(screen.h) || screen.w <= 0 || screen.h <= 0) {
-    return { error: 'screen.w and screen.h must be positive numbers' };
+  const dim = (v) => isNum(v) && v >= 1 && v <= CALIB_MAX_SCREEN;
+  if (!isObj(screen) || !dim(screen.w) || !dim(screen.h)) {
+    return { error: `screen.w and screen.h must be numbers from 1 to ${CALIB_MAX_SCREEN}` };
   }
 
   if (!Array.isArray(words) || words.length === 0 || words.length > MAX_WORDS) {
@@ -124,6 +125,7 @@ function validateUpload(body) {
       return { error: `words[${k}] must have finite numeric i, line, x, y, w, h` };
     }
     if (w.i !== k) return { error: `words[${k}].i must equal ${k}` };
+    if (!(w.w > 0 && w.h > 0)) return { error: `words[${k}] must have a positive w and h` };
     // Gaze is in viewport coordinates: a word box off the screen cannot have been read there
     // (e.g. a layout made for a larger window). Small rounding at the edge is tolerated.
     if (w.x < -EDGE_TOLERANCE_PX || w.y < -EDGE_TOLERANCE_PX
@@ -222,16 +224,18 @@ function createSessionsRouters({ db, now }) {
     next();
   }
 
-  // Also before the body is read: a refused upload costs no parsing.
+  // Also before the body is read: a refused upload costs no parsing. Asked again right before the
+  // insert, because uploads whose bodies were still on the way all passed this first check.
+  const overStudentCap = (req) => !req.user && q.recentCount.get(req.child.id, now() - DAY_MS).n >= STUDENT_DAILY_UPLOADS;
+  const TOO_MANY = { error: 'too_many_uploads' };
   function studentCap(req, res, next) {
-    if (!req.user && q.recentCount.get(req.child.id, now() - DAY_MS).n >= STUDENT_DAILY_UPLOADS) {
-      return res.status(429).json({ error: 'too_many_uploads' });
-    }
+    if (overStudentCap(req)) return res.status(429).json(TOO_MANY);
     next();
   }
 
   // Own, larger parser: applies to this route only, the app-wide limit stays 1mb.
   childSessions.post('/', loadChild, requireConsent, studentCap, express.json({ limit: UPLOAD_LIMIT }), (req, res) => {
+    if (overStudentCap(req)) return res.status(429).json(TOO_MANY);
     const v = validateUpload(req.body);
     if (v.error) return res.status(v.status ?? 400).json({ error: v.error });
 

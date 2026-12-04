@@ -164,6 +164,9 @@ function createApp({ db, now = Date.now, config = loadConfig(process.env) }) {
   app.use((err, req, res, next) => {
     if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'invalid JSON' });
     if (err.type === 'entity.too.large') return res.status(413).json({ error: 'payload too large' });
+    // Other mistakes of the client (an unsupported charset or encoding, a broken % in the address):
+    // their own status, and no server-fault line in the log.
+    if (err.status >= 400 && err.status < 500) return res.status(err.status).json({ error: 'bad request' });
     console.error(err);
     res.status(500).json({ error: 'internal error' });
   });

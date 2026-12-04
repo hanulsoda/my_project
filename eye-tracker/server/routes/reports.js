@@ -1,7 +1,7 @@
 'use strict';
 const crypto = require('node:crypto');
 const express = require('express');
-const { publicMetrics, isReferenceOnly } = require('../metrics');
+const { parentMetrics, isReferenceOnly } = require('../metrics');
 const { NOT_FOUND, scopeOf, auditCrossWrite } = require('./children');
 const { audit } = require('../audit');
 
@@ -28,10 +28,18 @@ function createReportsRouters({ db, now }) {
     child: db.prepare('SELECT id FROM children WHERE id = ? AND (teacher_id = ? OR ? = 1)'),
     // Plain reading only: a session with a reading aid (chunks / pace / both) is not the child's own
     // speed (a pace band sets it), so it never feeds the parent-visible trend. NULL = an older plain row.
+    // One passage at a time: speed differs a lot between passages, and a child who moves up a grade
+    // band reads a harder reference passage.
     trend: db.prepare(
       `SELECT started_at, metrics_json FROM read_sessions
        WHERE child_id = ? AND kind = 'reference' AND (aid IS NULL OR aid NOT IN ('chunks', 'pace', 'both'))
+         AND passage_id = ?
        ORDER BY started_at, id`,
+    ),
+    latestRefPassage: db.prepare(
+      `SELECT passage_id FROM read_sessions
+       WHERE child_id = ? AND kind = 'reference' AND (aid IS NULL OR aid NOT IN ('chunks', 'pace', 'both'))
+       ORDER BY started_at DESC, id DESC LIMIT 1`,
     ),
     ownSession: db.prepare(
       `SELECT s.id, c.teacher_id FROM read_sessions s JOIN children c ON c.id = s.child_id
@@ -52,7 +60,7 @@ function createReportsRouters({ db, now }) {
          SELECT s.id FROM read_sessions s JOIN children c ON c.id = s.child_id WHERE (c.teacher_id = ? OR ? = 1))`,
     ),
     report: db.prepare(
-      `SELECT l.expires_at, l.revoked_at, s.child_id, s.started_at, s.metrics_json, s.aid,
+      `SELECT l.expires_at, l.revoked_at, s.child_id, s.started_at, s.metrics_json, s.aid, s.kind, s.passage_id,
               c.code, c.initials, c.grade_band
        FROM share_links l
        JOIN read_sessions s ON s.id = l.session_id
@@ -62,10 +70,14 @@ function createReportsRouters({ db, now }) {
   };
 
   // Only summary figures: no per-line or per-word arrays ever leave through the trend. `reliable`
-  // tells the chart which points are 참고용 (legacy rows: detail === 'line' was reference only).
-  function trendFor(childId) {
-    return q.trend.all(childId).map((r) => {
-      const m = publicMetrics(JSON.parse(r.metrics_json));
+  // tells the chart which points are 참고용 (legacy rows: detail === 'line' was reference only); those
+  // carry no figures (parentMetrics), the chart draws them on the baseline.
+  // passageId: the reference passage to show; by default the one of the latest reference reading.
+  function trendFor(childId, passageId) {
+    const passage = passageId ?? q.latestRefPassage.get(childId)?.passage_id;
+    if (passage === undefined) return [];
+    return q.trend.all(childId, passage).map((r) => {
+      const m = parentMetrics(JSON.parse(r.metrics_json));
       return {
         startedAt: r.started_at, wpm: m.wpm, regressions: m.regressions, skippedLines: m.skippedLines,
         quality: m.quality, reliable: !isReferenceOnly(m),
@@ -133,13 +145,15 @@ function createReportsRouters({ db, now }) {
     if (r.revoked_at !== null || now() >= r.expires_at) return res.status(410).json({ error: 'gone' });
     // Built field by field: nothing outside this whitelist (ids, teacher, samples, words) can leak.
     const aid = REPORT_AIDS.includes(r.aid) ? r.aid : 'none';
-    const metrics = publicMetrics(JSON.parse(r.metrics_json));
+    const metrics = parentMetrics(JSON.parse(r.metrics_json));
     // A pace band sets the speed, so that figure is not the child's: it does not leave the server.
     if (PACED_AIDS.includes(aid)) metrics.wpm = null;
     res.json({
       child: { initials: r.initials, gradeBand: r.grade_band },
       session: { startedAt: r.started_at, aid, metrics },
-      trend: trendFor(r.child_id),
+      // The trend of the passage this report is about; a report on another kind of text shows the
+      // latest reference passage's trend (the page says the reading is not part of it).
+      trend: trendFor(r.child_id, r.kind === 'reference' ? r.passage_id : undefined),
       disclaimer: DISCLAIMER,
     });
   });

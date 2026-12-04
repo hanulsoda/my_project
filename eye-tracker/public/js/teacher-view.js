@@ -42,9 +42,11 @@
     const state = sessionState(m);
     const done = m && m.completed ? '끝까지 읽음' : '일부만 읽음';
     let text;
+    // wpm null: the reading was made with a pace band, which sets the speed (the server sends none).
+    const speed = m && m.wpm === null ? '속도 띠로 읽음' : `분당 ${Math.round(m.wpm)}어절`;
     if (state === 'failed' || state === 'reference') text = '수치 없음 · 다시 측정해 보세요';
-    else if (state === 'reliable') text = `분당 ${Math.round(m.wpm)}어절 · ${m.linesRead}/${m.totalLines}줄 · ${done}`;
-    else text = `분당 ${Math.round(m.wpm)}어절 · ${done}`;
+    else if (state === 'reliable') text = `${speed} · ${m.linesRead}/${m.totalLines}줄 · ${done}`;
+    else text = `${speed} · ${done}`;
     return { startedAt: s.startedAt, state, text };
   }
 

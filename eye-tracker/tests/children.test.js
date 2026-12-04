@@ -173,8 +173,8 @@ test('GET /api/children: each child comes with its newest measurement, so the li
   const list = await (await call(srv, 'GET', '/api/children', cookie)).json();
   assert.deepEqual(list.map((c) => [c.code, c.latest]), [
     ['N-0', null],
-    ['N-2', { startedAt: 5000, metrics: shown }], // only what the list shows: no per-word or per-line arrays
-    ['N-L', { startedAt: 7000, metrics: { wpm: 70.6, detail: 'word', quality: 0.9 } }],
+    ['N-2', { startedAt: 5000, aid: 'none', metrics: shown }], // only what the list shows: no per-word or per-line arrays
+    ['N-L', { startedAt: 7000, aid: 'none', metrics: { wpm: 70.6, detail: 'word', quality: 0.9 } }],
   ]);
   const group = await (await call(srv, 'GET', `/api/children?group=${encodeURIComponent('월요반')}`, cookie)).json();
   assert.deepEqual(group.map((c) => [c.code, c.latest.startedAt]), [['N-2', 5000]]);

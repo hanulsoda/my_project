@@ -6,6 +6,8 @@ const { toCsv } = require('../csv');
 const { isReferenceOnly } = require('../metrics');
 
 const MAX_LEN = 32;
+const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
+const PACED_AIDS = ['pace', 'both']; // a pace band sets the speed
 const MAX_NOTE_LEN = 500;
 const NOT_FOUND = { error: 'not found' };
 const DUPLICATE_STUDENT = { error: '이미 등록된 학생이에요' };
@@ -97,14 +99,16 @@ function toChild(row, req) {
 
 // The list comes with each child's newest measurement (what the "최근 측정" cell and the summary
 // tiles show), so the page asks once instead of once per child.
-const LIST_SQL = `SELECT c.*, s.started_at AS last_at, s.metrics_json AS last_metrics
+const LIST_SQL = `SELECT c.*, s.started_at AS last_at, s.metrics_json AS last_metrics, s.aid AS last_aid
   FROM children c LEFT JOIN read_sessions s
     ON s.id = (SELECT id FROM read_sessions WHERE child_id = c.id ORDER BY started_at DESC, id DESC LIMIT 1)
   WHERE (c.teacher_id = ? OR ? = 1)`;
 const LIST_METRICS = ['wpm', 'linesRead', 'totalLines', 'completed', 'reliable', 'detail', 'quality', 'wordsRead'];
 function toListChild(row, req) {
   const m = row.last_at === null ? null : JSON.parse(row.last_metrics);
-  const latest = m && { startedAt: row.last_at, metrics: Object.fromEntries(LIST_METRICS.filter((k) => k in m).map((k) => [k, m[k]])) };
+  const latest = m && { startedAt: row.last_at, aid: row.last_aid ?? 'none', metrics: Object.fromEntries(LIST_METRICS.filter((k) => k in m).map((k) => [k, m[k]])) };
+  // A pace band sets the speed, so that figure is not the child's (the same rule as the report and the CSV).
+  if (latest && PACED_AIDS.includes(latest.aid) && 'wpm' in latest.metrics) latest.metrics.wpm = null;
   return { ...toChild(row, req), latest };
 }
 
@@ -183,7 +187,7 @@ function createChildrenRouter({ db, now }) {
         num(cal?.errPx), num(cal?.vErrPx), cal ? (cal.passed === true ? 1 : 0) : null, num(cal?.attempts),
       ];
     });
-    const day = new Date(now()).toISOString().slice(0, 10).replaceAll('-', '');
+    const day = new Date(now() + KST_OFFSET_MS).toISOString().slice(0, 10).replaceAll('-', '');
     res.set({
       'Content-Type': 'text/csv; charset=utf-8',
       'Content-Disposition': `attachment; filename="children-${day}.csv"`,

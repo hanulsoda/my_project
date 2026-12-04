@@ -240,3 +240,12 @@ test('trendPlot: one line through reliable points, 참고용 keeps a slot with n
   assert.equal(empty.base, null);
   assert.equal(empty.line, '');
 });
+
+// The list no longer gets the speed of a reading made with a pace band (the band sets it):
+// the cell said "분당 0어절".
+test('latestSummary: a pace-band reading names the band instead of a speed', () => {
+  const { latestSummary } = require('../public/js/teacher-view.js');
+  const m = { wpm: null, linesRead: 8, totalLines: 8, completed: true, reliable: true, detail: 'line', quality: 0.9, wordsRead: 60 };
+  assert.equal(latestSummary([{ id: 1, startedAt: 5, metrics: m }]).text, '속도 띠로 읽음 · 8/8줄 · 끝까지 읽음');
+  assert.equal(latestSummary([{ id: 1, startedAt: 5, metrics: { ...m, wpm: 120.4 } }]).text, '분당 120어절 · 8/8줄 · 끝까지 읽음');
+});
