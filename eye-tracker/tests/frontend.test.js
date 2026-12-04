@@ -540,3 +540,34 @@ test('the ball-following note is taken away after 3 seconds, before the ball rea
   const block = map.blocks.find((b) => b.code === 'public/js/calibrate.js#NOTE_MS');
   assert.deepEqual(block && block.figma, ['28:211', '28:224', '28:238', '28:252']);
 });
+
+// The vendored WebGazer regression keeps only its newest 50 training points (public/vendor/webgazer.js,
+// InitRegression: DataWindow(50), a ring buffer). Training every 60 ms fed it 130-200 points, so only
+// the last ~3 seconds of the path survived: nothing from the top-right or the bottom-left corner.
+test('ball calibration: the points the tracker keeps cover the whole path, at every speed', async (t) => {
+  const { runBallCalibration, CALIBRATION_SECONDS } = require('../public/js/calibrate.js');
+  const el = () => ({ className: '', style: {}, classList: { add() {} }, append() {}, appendChild() {}, remove() {} });
+  const frames = [];
+  const before = { document: global.document, window: global.window, raf: global.requestAnimationFrame };
+  const W = 1024;
+  const H = 768;
+  global.document = { createElement: el, querySelector: () => null, body: el() };
+  global.window = { innerWidth: W, innerHeight: H };
+  global.requestAnimationFrame = (fn) => frames.push(fn);
+  t.after(() => { global.document = before.document; global.window = before.window; global.requestAnimationFrame = before.raf; });
+
+  const KEPT = 50;
+  for (const [band, seconds] of Object.entries(CALIBRATION_SECONDS)) {
+    const fed = [];
+    const t0 = performance.now();
+    const done = runBallCalibration({ recordScreenPosition: (x, y) => fed.push([x / W, y / H]) }, { seconds });
+    for (let ms = 16; frames.length; ms += 1000 / 60) frames.shift()(t0 + ms);
+    await done;
+    const kept = fed.slice(-KEPT);
+    const near = (px, py) => kept.some(([x, y]) => Math.abs(x - px) < 0.12 && Math.abs(y - py) < 0.12);
+    for (const [px, py] of [[0.1, 0.15], [0.5, 0.15], [0.9, 0.15], [0.9, 0.5], [0.5, 0.5], [0.1, 0.5], [0.1, 0.9], [0.5, 0.9], [0.9, 0.9]]) {
+      assert.ok(near(px, py), `${band}: nothing kept near (${px}, ${py}); fed ${fed.length}`);
+    }
+    assert.ok(fed.length >= 40, `${band}: still uses most of the window (${fed.length})`);
+  }
+});

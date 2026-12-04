@@ -22,6 +22,10 @@
 
   const SECONDS = { elementary: 12, middle: 10, high: 8 };
   const TRAIN_EVERY_MS = 60;
+  // The vendored WebGazer regression keeps only its newest 50 training points. Feeding it more than
+  // that along the path throws the start of the path away, so the points are spread over the whole
+  // path instead. Two slots are left for the taps before and after the ball.
+  const TRAIN_POINTS = 48;
   // The instruction is only for the start: later the ball runs along the bottom row, where the note sits.
   const NOTE_MS = 3000;
 
@@ -41,6 +45,7 @@
 
       const start = performance.now();
       const total = seconds * 1000;
+      const trainEvery = Math.max(TRAIN_EVERY_MS, total / TRAIN_POINTS);
       let lastTrain = -Infinity;
 
       function frame(nowMs) {
@@ -49,7 +54,7 @@
         const pos = ballPosition(progress, window.innerWidth, window.innerHeight);
         ball.style.transform = `translate(${pos.x}px, ${pos.y}px)`;
         if (elapsed >= NOTE_MS) note.classList.add('gone');
-        if (nowMs - lastTrain >= TRAIN_EVERY_MS) {
+        if (nowMs - lastTrain >= trainEvery) {
           lastTrain = nowMs;
           webgazer.recordScreenPosition(pos.x, pos.y, 'click');
         }
