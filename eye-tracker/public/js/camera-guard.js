@@ -8,17 +8,42 @@
 (function (root) {
   const streams = new Set();
 
-  function install(nav) {
+  // The screen stays on while a camera stream of this page is live. Nobody touches the screen while
+  // a child reads, so a tablet dims and locks, and a hidden page ends the reading (read.js). Where
+  // the browser has no Screen Wake Lock, or refuses it (battery saver), nothing changes.
+  let wakeNav = null; // the navigator to ask (again); null: the camera is off
+  let sentinel = null;
+  async function screenOn(nav) {
+    wakeNav = nav;
+    if (!nav.wakeLock || sentinel) return;
+    try {
+      const got = await nav.wakeLock.request('screen');
+      if (wakeNav !== nav || sentinel) return void got.release().catch(() => {}); // the camera went off meanwhile
+      sentinel = got;
+      got.addEventListener('release', () => { if (sentinel === got) sentinel = null; });
+    } catch { /* refused: the screen may dim, as before */ }
+  }
+  function screenOff() {
+    wakeNav = null;
+    const held = sentinel;
+    sentinel = null;
+    if (held) held.release().catch(() => {});
+  }
+
+  // doc: the browser drops the screen lock while the page is hidden, so it is asked for again on return.
+  function install(nav, doc) {
     const md = nav && nav.mediaDevices;
     if (!md || typeof md.getUserMedia !== 'function' || md.getUserMedia.__guarded) return false;
     const original = md.getUserMedia.bind(md);
     const wrapped = async function (constraints) {
       const stream = await original(constraints);
       streams.add(stream);
+      screenOn(nav);
       return stream;
     };
     wrapped.__guarded = true;
     md.getUserMedia = wrapped;
+    if (doc) doc.addEventListener('visibilitychange', () => { if (wakeNav === nav && doc.visibilityState === 'visible') screenOn(nav); });
     return true;
   }
 
@@ -34,6 +59,7 @@
     };
     for (const s of streams) stopStream(s);
     streams.clear();
+    screenOff();
     if (doc && typeof doc.querySelectorAll === 'function') {
       for (const v of doc.querySelectorAll('video')) {
         stopStream(v.srcObject);
@@ -90,6 +116,6 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = exported;
   if (root) {
     root.ReadingApp = Object.assign(root.ReadingApp || {}, exported);
-    install(root.navigator);
+    install(root.navigator, root.document);
   }
 })(typeof window !== 'undefined' ? window : undefined);
