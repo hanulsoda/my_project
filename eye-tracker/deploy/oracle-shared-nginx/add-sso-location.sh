@@ -37,3 +37,4 @@ done
 echo "FAILED: rolling back"
 cat "$BAK" > "$CONF"; docker restart dahim-nginx >/dev/null; sleep 4
 echo "after rollback app=$(chk app.dahim.kr /api/health)"
+exit 1

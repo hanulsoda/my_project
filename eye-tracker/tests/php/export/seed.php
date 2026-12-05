@@ -15,6 +15,7 @@ $st = $db->prepare('INSERT INTO neasin_passages (title, grade, content) VALUES (
 $body = str_repeat('가나다라마 바사아자차 ', 115); // about 1380 characters
 for ($i = 0; $i < $n; $i++) $st->execute(["t$i", 'g1', "<p>$body</p>"]);
 $st->execute(['short', 'g1', '<p>짧은 글</p>']);
+$st->execute(['long', 'g1', '<p>' . str_repeat('가나다라마 바사아자차 ', 137) . '</p>']); // about 1640: inside the importer's widest window (1800)
 $st->execute(['tagged', 'g1', '<div class="a very long attribute ' . str_repeat('x', 3000) . '">' . str_repeat('태그가 많은 글 ', 20) . '</div>']);
 $db->commit();
 if (!empty($argv[3])) {

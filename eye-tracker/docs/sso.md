@@ -104,7 +104,7 @@ GET /sso (읽기 시선 기록, server/routes/sso.js)
 다힘 사이트가 고장 났거나 비밀값이 어긋났을 때만:
 1. 서버 `.env`에 `ALLOW_PASSWORD_LOGIN=1` → `docker compose up -d`.
 2. `/login.html`에서 비밀번호 계정으로 로그인합니다. 계정이 없으면 `ADMIN_EMAIL`/`ADMIN_PASSWORD`(사용자가 하나도 없을 때만) 또는
-   CLI로 비밀번호를 정합니다: `printf %s "$PW" | docker exec -i dahim-reading node server/admin-cli.js set-password <email>`
+   CLI로 비밀번호를 정합니다: 앱 폴더(`/opt/reading/eye-tracker`)에서 `printf %s "$PW" | sudo docker compose exec -T app node server/admin-cli.js set-password <email>`
    (SSO로 만들어진 계정도 이메일 칸 `teacher-12@sso.invalid`로 지정 가능).
    비밀번호를 잊었을 때도 같은 명령을 씁니다. 화면에서 만드는 비밀번호 재설정 링크는 없습니다(2026-12-03에 없앰, `docs/operations.md` 2절).
 3. 일이 끝나면 `ALLOW_PASSWORD_LOGIN=0`으로 되돌리고 재시작합니다. 꺼져 있으면 `/api/login`, `/api/invites/*`,

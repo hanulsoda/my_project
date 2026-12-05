@@ -20,7 +20,8 @@ $line = $indent . "['l'=>'읽기 시선 기록','i'=>'fa-eye','h'=>'/reading_go.
 $new = substr($src, 0, $lineEnd) . "\n" . $line . substr($src, $lineEnd);
 $pos = $m[0][0][1];
 if ($dry) { echo "DRY RUN: would insert after line " . (substr_count(substr($src, 0, $pos), "\n") + 1) . ":\n$line\n"; exit(0); }
-$bak = $path . '.bak_' . date('Ymd_His') . '_menu';
+// The backup stays in the web folder, so it keeps the .php ending: any other ending is served as text.
+$bak = $path . '.bak_' . date('Ymd_His') . '_menu.php';
 if (!copy($path, $bak)) { fwrite(STDERR, "cannot write the backup $bak. Nothing changed.\n"); exit(4); }
 $tmp = $path . '.tmp_menu';
 if (file_put_contents($tmp, $new) === false) { fwrite(STDERR, "cannot write the temp file. Nothing changed.\n"); exit(4); }

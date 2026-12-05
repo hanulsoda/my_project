@@ -8,8 +8,8 @@ reading.dahim.kr {
 		X-Content-Type-Options nosniff
 		X-Frame-Options DENY
 		# The reading and accuracy pages need the camera: allow it for this site only.
-		# Never use camera=() here. No Content-Security-Policy on purpose: WebGazer's
-		# face-mesh/wasm needs would have to be tested on real browsers first.
+		# Never use camera=() here. The Content-Security-Policy is sent by the app itself
+		# (server/app.js: the measuring pages need a wider one for WebGazer's wasm).
 		Permissions-Policy "camera=(self), microphone=(), geolocation=()"
 	}
 

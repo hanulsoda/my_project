@@ -40,7 +40,7 @@ dig +short reading.dahim.kr A @1.1.1.1   # 내 DNS 캐시가 아닌 공개 DNS �
 ## 4. 설정과 첫 기동
 
 ```bash
-git clone <REPO_URL> reading && cd reading
+git clone <REPO_URL> reading && cd reading/eye-tracker
 cp .env.example .env && chmod 600 .env
 nano .env        # ADMIN_EMAIL, ADMIN_PASSWORD를 실제 값으로 (비밀번호 8자 이상, 긴 문장 권장)
                  # ADMIN_PASSWORD는 작은따옴표로 감싸세요: ADMIN_PASSWORD='내 비밀번호'
@@ -53,7 +53,7 @@ docker compose logs -f caddy       # "certificate obtained successfully"가 나�
 
 **`ADMIN_PASSWORD`의 특수문자 함정**: docker compose는 `.env`/`env_file` 값을 읽을 때 따옴표 없는 `$`, `#`, `"`, `'`를 해석합니다. 예를 들어 `pa$word`는 `$word`가 빈 값으로 바뀌고, `abc #1`은 `#` 뒤가 주석으로 잘립니다. **오류 없이 다른 비밀번호가 만들어져** 관리자가 잠깁니다. 값 전체를 **작은따옴표**로 감싸거나(`ADMIN_PASSWORD='...'`, 작은따옴표 자체는 쓸 수 없음) 이 네 문자(`$ # " '`)를 아예 쓰지 마세요. 그리고 **첫 기동 직후 바로 로그인해서 확인**하세요. 안 되면 아래 비밀번호 재설정으로 고칩니다.
 
-브라우저에서 `https://reading.dahim.kr`를 열어 `ADMIN_EMAIL`/`ADMIN_PASSWORD`로 로그인합니다.
+브라우저에서 `https://reading.dahim.kr`를 열어 `ADMIN_EMAIL`/`ADMIN_PASSWORD`로 로그인합니다. 단, `.env.example`의 기본값은 `ALLOW_PASSWORD_LOGIN=0`(다힘 사이트 로그인만)이라 이 비밀번호 로그인과 아래 5절의 초대는 꺼져 있습니다. 지금 운영 방식(다힘 사이트에서 들어오기)은 `docs/sso.md`, 실제 서버의 배포·백업은 `docs/operations.md`를 보세요.
 
 - `ADMIN_*`는 **DB에 사용자가 아직 없을 때만** 첫 관리자를 만드는 데 쓰입니다. 이후 `.env`의 비밀번호를 바꿔도 계정에는 영향이 없습니다. 비밀번호 재설정은 아래 "계정 관리"의 명령줄(CLI)로만 할 수 있고, 웹 화면은 없습니다.
 - 첫 로그인 후에는 `.env`에서 `ADMIN_PASSWORD` 줄을 지우고 `docker compose up -d`로 다시 반영해도 됩니다.
@@ -107,6 +107,7 @@ docker compose start app
 
 ```bash
 # 먼저 위 백업을 한 번 한다
+# (지금 운영 서버는 고정된 커밋이라 git pull 대신 docs/operations.md 4절의 deploy.sh <커밋>을 씁니다)
 git pull
 docker compose up -d --build
 docker image prune -f

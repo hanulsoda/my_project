@@ -90,7 +90,7 @@ mkdir -p /opt/dahim-reading/backups
 # 지금 한 번 실행해서 확인
 /opt/dahim-reading/src/eye-tracker/deploy/oracle-shared-nginx/backup-reading-db.sh && ls -la /opt/dahim-reading/backups
 ```
-SQLite 온라인 백업 방식이라 프로그램이 쓰는 중에도 일관된 복사본이 만들어지고(WAL에 있는 내용 포함, 무결성 검사 `ok`일 때만 저장), 최근 14개만 남깁니다. 복원은 컨테이너를 멈춘 뒤 백업 파일을 `dahim-reading_reading-data` 볼륨의 `app.db`로 복사합니다. **복원 절차는 서버에서 시험해 보지 않았습니다.**
+SQLite 온라인 백업 방식이라 프로그램이 쓰는 중에도 일관된 복사본이 만들어지고(WAL에 있는 내용 포함, 무결성 검사 `ok`일 때만 저장), 최근 14개만 남깁니다. 복원은 컨테이너를 멈춘 뒤 백업 파일을 `dahim-reading_reading-data` 볼륨의 `app.db`로 복사합니다. **복원 절차는 서버에서 시험해 보지 않았습니다.** 복사한 뒤에는 `docs/operations.md` 6절처럼 옛 `app.db-wal`·`app.db-shm`을 지우고 파일 주인을 `node`로 바꿔야 앱이 켜집니다.
 
 ### 인증서 갱신 작업의 reload를 restart로 (월요일 03:00 전에)
 `/opt/dahim/enable_ssl.sh`가 등록한 주간 갱신 작업은 끝에 `nginx -s reload`를 실행합니다. 이 서버에서 reload가 한 번 TLS를 끊은 적이 있어서(원인 미확인), 확인된 방식인 컨테이너 재시작으로 바꿉니다.
