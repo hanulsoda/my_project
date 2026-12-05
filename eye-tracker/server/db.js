@@ -62,16 +62,6 @@ CREATE TABLE IF NOT EXISTS share_links (
   revoked_at INTEGER
 );
 CREATE INDEX IF NOT EXISTS share_links_session ON share_links(session_id);
-CREATE TABLE IF NOT EXISTS password_resets (
-  id         INTEGER PRIMARY KEY AUTOINCREMENT,
-  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  token_hash TEXT NOT NULL UNIQUE,
-  created_at INTEGER NOT NULL,
-  expires_at INTEGER NOT NULL,
-  used_at    INTEGER,
-  created_by INTEGER REFERENCES users(id) ON DELETE SET NULL
-);
-CREATE INDEX IF NOT EXISTS password_resets_user ON password_resets(user_id);
 CREATE TABLE IF NOT EXISTS audit_log (
   id            INTEGER PRIMARY KEY AUTOINCREMENT,
   at            INTEGER NOT NULL,
@@ -120,7 +110,9 @@ function migrate(db) {
   addColumn('invites', 'id', 'INTEGER');
   db.exec('UPDATE invites SET id = rowid WHERE id IS NULL');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS invites_id ON invites(id)');
-  addColumn('password_resets', 'created_by', 'INTEGER REFERENCES users(id) ON DELETE SET NULL');
+  // Reset links were removed (the page they opened was never built); nothing reads or writes
+  // this table. An older release run against this file simply creates it again, empty.
+  db.exec('DROP TABLE IF EXISTS password_resets');
   // Single sign-on: "director:admin" / "teacher:12" for academy-provisioned accounts, and the
   // academy student number on a child. Unique when set; NULL for everything that predates SSO.
   addColumn('users', 'external_id', 'TEXT');
