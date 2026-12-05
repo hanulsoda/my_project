@@ -37,9 +37,6 @@ test('backup download', async (t) => {
     { passageId: 'el-ref-sparrow', screen: { w: 1280, h: 720 }, words: WORDS, samples: SAMPLES });
   assert.equal(up.status, 201);
   assert.ok((await call(srv, 'POST', '/api/admin/invites', director, { email: 'new@example.test' })).ok);
-  // Nothing writes password_resets any more; a row from an older release must still be stripped.
-  srv.db.prepare("INSERT INTO password_resets (user_id, token_hash, created_at, expires_at) VALUES ((SELECT id FROM users WHERE role = 'teacher'), ?, 1, 2)")
-    .run('f'.repeat(64));
   for (const table of STRIPPED_TABLES) assert.ok(count(srv.db, table) > 0, `the live ${table} has rows to strip`);
   const before = tmpCopies();
 
@@ -78,7 +75,6 @@ test('backup download', async (t) => {
       ...srv.db.prepare('SELECT token FROM auth_sessions').all().map((r) => r.token),
       ...srv.db.prepare('SELECT token FROM invites').all().map((r) => r.token),
       ...srv.db.prepare('SELECT token_hash FROM student_sessions').all().map((r) => r.token_hash),
-      ...srv.db.prepare('SELECT token_hash FROM password_resets').all().map((r) => r.token_hash),
     ];
     assert.ok(secrets.length >= 4);
     for (const s of secrets) assert.equal(bytes.indexOf(Buffer.from(s)), -1, 'a stripped value is still in the file bytes');

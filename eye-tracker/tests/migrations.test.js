@@ -53,7 +53,7 @@ test('fresh database has every management column and table', () => {
   assert.ok(cols(db, 'children').includes('group_name'));
   assert.ok(cols(db, 'children').includes('note'));
   assert.ok(cols(db, 'read_sessions').includes('note'));
-  assert.deepEqual(cols(db, 'password_resets'), ['id', 'user_id', 'token_hash', 'created_at', 'expires_at', 'used_at', 'created_by']);
+  assert.deepEqual(cols(db, 'password_resets'), [], 'no password_resets table (reset links were removed)');
   assert.deepEqual(cols(db, 'audit_log'), ['id', 'at', 'actor_user_id', 'action', 'target', 'detail']);
   db.close();
 });
@@ -75,13 +75,12 @@ test('old-schema database: every column and table is added, data is kept, a seco
     assert.ok(invites.every((i) => Number.isInteger(i.id)));
     assert.equal(new Set(invites.map((i) => i.id)).size, 2);
 
-    // password_resets and audit_log are usable.
-    db.prepare('INSERT INTO password_resets (user_id, token_hash, created_at, expires_at) VALUES (1, ?, 1, 2)').run('h');
+    // audit_log is usable.
     db.prepare("INSERT INTO audit_log (at, actor_user_id, action, target) VALUES (1, 1, 'x', 'y')").run();
     db.close();
 
     const again = openDb(file);
-    assert.equal(again.prepare('SELECT COUNT(*) AS n FROM password_resets').get().n, 1);
+    assert.equal(again.prepare('SELECT COUNT(*) AS n FROM audit_log').get().n, 1);
     assert.deepEqual(again.prepare('SELECT id FROM invites ORDER BY id').all().map((i) => i.id), invites.map((i) => i.id).sort((a, b) => a - b));
     again.close();
   });
@@ -89,19 +88,25 @@ test('old-schema database: every column and table is added, data is kept, a seco
 
 const indexNames = (db, table) => db.prepare(`PRAGMA index_list(${table})`).all().map((i) => i.name);
 
-test('password_resets without created_by (first release of the table) gains it, rows kept', () => {
+// Reset links were removed (2026-12); nothing reads or writes the table, so an upgrade drops it.
+test('password_resets left by an older release is dropped with its rows and index, other data kept', () => {
   withOldDb((file) => {
     const old = new Database(file);
     old.exec(`CREATE TABLE password_resets (
       id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      token_hash TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, used_at INTEGER);`);
+      token_hash TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, used_at INTEGER,
+      created_by INTEGER REFERENCES users(id) ON DELETE SET NULL);
+      CREATE INDEX password_resets_user ON password_resets(user_id);`);
     old.prepare("INSERT INTO password_resets (user_id, token_hash, created_at, expires_at) VALUES (1, 'h1', 1, 2)").run();
     old.close();
     const db = openDb(file);
-    assert.ok(cols(db, 'password_resets').includes('created_by'));
-    assert.deepEqual({ ...db.prepare('SELECT token_hash, created_by FROM password_resets').get() }, { token_hash: 'h1', created_by: null });
+    assert.deepEqual(db.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'password_resets%'").all(), []);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM users').get().n, 1);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM children').get().n, 1);
+    assert.equal(db.prepare('SELECT COUNT(*) AS n FROM read_sessions').get().n, 1);
+    assert.equal(db.pragma('integrity_check', { simple: true }), 'ok');
     db.close();
-    openDb(file).close();
+    openDb(file).close(); // still starts the second time
   });
 });
 

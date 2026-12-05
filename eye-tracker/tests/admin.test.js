@@ -167,7 +167,6 @@ test('no reset-link or password-reset route, even in break-glass mode', async (t
   assert.doesNotMatch(await made.text(), /reset\.html|token/);
   assert.equal((await call(srv, 'POST', '/api/password-reset/sometoken', null, { password: 'brand-new-password' })).status, 404);
   assert.equal((await call(srv, 'GET', '/reset.html')).status, 404);
-  assert.equal(srv.db.prepare('SELECT COUNT(*) AS n FROM password_resets').get().n, 0);
   assert.equal(srv.db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action LIKE 'reset.%'").get().n, 0);
 });
 
