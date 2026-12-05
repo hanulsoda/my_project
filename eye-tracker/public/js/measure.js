@@ -43,6 +43,8 @@
     window.ReadingApp.releaseCamera(document);
   }
   window.addEventListener('pagehide', stopCamera);
+  // A page brought back from the back/forward cache has its camera and tracker stopped: start over.
+  window.addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
 
   async function startCamera() {
     const wg = window.webgazer;

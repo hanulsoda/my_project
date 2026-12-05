@@ -10,6 +10,12 @@ const MAX_SAMPLES = 100000;
 const EDGE_TOLERANCE_PX = 4;
 const UPLOAD_LIMIT = '10mb';
 const MAX_NOTE_LEN = 500;
+const UPLOAD_ID_RE = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+// A student session may store a reading only while its child has fewer than this many readings in
+// the last 24 hours (whoever stored them). Staff are not limited. An assumed value: far above a
+// class day's real use, low enough that a looping script cannot fill the disk (each is up to 10 MB).
+const STUDENT_DAILY_UPLOADS = 20;
+const DAY_MS = 24 * 3600 * 1000;
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 const isObj = (v) => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -98,12 +104,16 @@ const parseObservation = (json) => (json ? JSON.parse(json) : null);
 // that have words. `page` is stored only when it was sent.
 function validateUpload(body) {
   if (!isObj(body)) return { error: 'body must be a JSON object' };
-  const { passageId, screen, words, samples } = body;
+  const { passageId, screen, words, samples, uploadId } = body;
+  if (uploadId !== undefined && !(typeof uploadId === 'string' && UPLOAD_ID_RE.test(uploadId))) {
+    return { error: 'uploadId must be a UUID' };
+  }
 
   const passage = typeof passageId === 'string' ? getPassage(passageId) : null;
   if (!passage) return { error: 'unknown passageId' };
-  if (!isObj(screen) || !isNum(screen.w) || !isNum(screen.h) || screen.w <= 0 || screen.h <= 0) {
-    return { error: 'screen.w and screen.h must be positive numbers' };
+  const dim = (v) => isNum(v) && v >= 1 && v <= CALIB_MAX_SCREEN;
+  if (!isObj(screen) || !dim(screen.w) || !dim(screen.h)) {
+    return { error: `screen.w and screen.h must be numbers from 1 to ${CALIB_MAX_SCREEN}` };
   }
 
   if (!Array.isArray(words) || words.length === 0 || words.length > MAX_WORDS) {
@@ -119,6 +129,7 @@ function validateUpload(body) {
       return { error: `words[${k}] must have finite numeric i, line, x, y, w, h` };
     }
     if (w.i !== k) return { error: `words[${k}].i must equal ${k}` };
+    if (!(w.w > 0 && w.h > 0)) return { error: `words[${k}] must have a positive w and h` };
     // Gaze is in viewport coordinates: a word box off the screen cannot have been read there
     // (e.g. a layout made for a larger window). Small rounding at the edge is tolerated.
     if (w.x < -EDGE_TOLERANCE_PX || w.y < -EDGE_TOLERANCE_PX
@@ -158,7 +169,7 @@ function validateUpload(body) {
   }
   cleanSamples.sort((a, b) => a.t - b.t);
 
-  return { passage, screen: { w: screen.w, h: screen.h }, words: cleanWords, samples: cleanSamples };
+  return { passage, screen: { w: screen.w, h: screen.h }, words: cleanWords, samples: cleanSamples, uploadId: uploadId ?? null };
 }
 
 // Two routers: `childSessions` for /api/children/:id/sessions (upload and list) and `sessions`
@@ -168,11 +179,13 @@ function createSessionsRouters({ db, now }) {
   const q = {
     child: db.prepare('SELECT id, consent_date, teacher_id FROM children WHERE id = ? AND (teacher_id = ? OR ? = 1)'),
     studentChild: db.prepare('SELECT id, consent_date, teacher_id FROM children WHERE id = ?'),
+    recentCount: db.prepare('SELECT COUNT(*) AS n FROM read_sessions WHERE child_id = ? AND started_at > ?'),
     insert: db.prepare(
       `INSERT INTO read_sessions
-         (child_id, passage_id, kind, started_at, screen_w, screen_h, words_json, samples_json, metrics_json, calibration_json, aid)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (child_id, passage_id, kind, started_at, screen_w, screen_h, words_json, samples_json, metrics_json, calibration_json, aid, upload_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ),
+    byUpload: db.prepare('SELECT id, metrics_json FROM read_sessions WHERE child_id = ? AND upload_id = ?'),
     listByChild: db.prepare(
       'SELECT id, passage_id, kind, started_at, metrics_json, note, calibration_json, aid, observation_json FROM read_sessions WHERE child_id = ? ORDER BY started_at, id',
     ),
@@ -216,9 +229,25 @@ function createSessionsRouters({ db, now }) {
     next();
   }
 
+  // Also before the body is read: a refused upload costs no parsing. Asked again right before the
+  // insert, because uploads whose bodies were still on the way all passed this first check.
+  const overStudentCap = (req) => !req.user && q.recentCount.get(req.child.id, now() - DAY_MS).n >= STUDENT_DAILY_UPLOADS;
+  const TOO_MANY = { error: 'too_many_uploads' };
+  function studentCap(req, res, next) {
+    if (overStudentCap(req)) return res.status(429).json(TOO_MANY);
+    next();
+  }
+
   // Own, larger parser: applies to this route only, the app-wide limit stays 1mb.
-  childSessions.post('/', loadChild, requireConsent, express.json({ limit: UPLOAD_LIMIT }), (req, res) => {
+  childSessions.post('/', loadChild, requireConsent, studentCap, express.json({ limit: UPLOAD_LIMIT }), (req, res) => {
     const v = validateUpload(req.body);
+    // The same reading again ("다시 저장" after its answer was lost): the stored one is the answer.
+    const stored = !v.error && v.uploadId ? q.byUpload.get(req.child.id, v.uploadId) : undefined;
+    if (stored) {
+      const id = stored.id;
+      return res.status(200).json(req.user ? { id, metrics: applyQualityRule(JSON.parse(stored.metrics_json)) } : { id });
+    }
+    if (overStudentCap(req)) return res.status(429).json(TOO_MANY);
     if (v.error) return res.status(v.status ?? 400).json({ error: v.error });
 
     const metrics = computeLineMetrics(v.samples, v.words, v.screen);
@@ -228,7 +257,7 @@ function createSessionsRouters({ db, now }) {
     const { lastInsertRowid } = q.insert.run(
       req.child.id, v.passage.id, v.passage.kind, now(), v.screen.w, v.screen.h,
       JSON.stringify(v.words), JSON.stringify(v.samples), JSON.stringify(metrics),
-      calibration === null ? null : JSON.stringify(calibration), aid,
+      calibration === null ? null : JSON.stringify(calibration), aid, v.uploadId,
     );
     // A student sees no scores anywhere: their upload answers with the new id only.
     if (!req.user) return res.status(201).json({ id: Number(lastInsertRowid) });
@@ -328,4 +357,4 @@ function createSessionsRouters({ db, now }) {
   return { childSessions, sessions };
 }
 
-module.exports = { createSessionsRouters, validateCalibration, validateAid, validateObservation };
+module.exports = { createSessionsRouters, validateCalibration, validateAid, validateObservation, STUDENT_DAILY_UPLOADS };

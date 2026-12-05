@@ -345,7 +345,7 @@ test('wiring smoke check: read.js reads aid only for staff (via parseAid) and th
 
 test('wiring smoke check: read.js sends the effective aid in the upload payload', () => {
   const body = fnBody(readJs(), 'async function onDone()');
-  assert.match(body, /payload = \{ passageId: passage\.id, screen, words, samples, aid \}/);
+  assert.match(body, /payload = \{ passageId: passage\.id, screen, words, samples, aid, uploadId: crypto\.randomUUID\(\) \}/);
 });
 
 test('wiring smoke check: read.js stops the pace band on page change, finish, and every screen change or error', () => {
@@ -478,5 +478,96 @@ test('every page that uses app.css loads the tokens it is written with, first', 
     const html = read(f);
     const tokens = html.indexOf('href="/css/tokens.css"');
     assert.ok(tokens !== -1 && tokens < html.indexOf('href="/css/app.css"'), `${f} loads tokens.css before app.css`);
+  }
+});
+
+test('the child list draws "최근 측정" and the tiles from the list itself: one request, no per-child session store', () => {
+  const src = read('js/children.js');
+  assert.equal(fs.existsSync(path.join(PUBLIC, 'js/sessions-store.js')), false);
+  assert.doesNotMatch(read('children.html'), /sessions-store/);
+  assert.doesNotMatch(src + read('js/teacher-view.js'), /trackLastMeasured|lastMeasuredAt|sessionLists|getSessions|createSessionsStore/);
+  const cell = src.slice(src.indexOf('function recentCell'), src.indexOf('function keyFirst'));
+  assert.doesNotMatch(cell, /skeleton|api\.get/);
+  assert.match(cell, /latestSummary\(child\.latest && \[child\.latest\]\)/);
+  assert.match(src, /summaryTiles\(children, Date\.now\(\)\)/);
+  // the delete warning counts that one child's sessions when it is asked for
+  const del = src.slice(src.indexOf('async function deleteChild'), src.indexOf('function renderChips'));
+  assert.match(del, /api\.get\(`\/api\/children\/\$\{child\.id\}\/sessions`\)/);
+  // every reload is the same single list request
+  assert.doesNotMatch(src, /load\(\{/);
+});
+
+// Figma 28:211 (the note at the start) and 28:224 / 28:238 (no note). Seen in a browser: on the bottom
+// row the ball ran across the note for about a second, at 1024x768 and at 768x1024.
+test('the ball-following note is taken away after 3 seconds, before the ball reaches the bottom row', async (t) => {
+  const { runBallCalibration, CALIBRATION_NOTE_MS, CALIBRATION_SECONDS } = require('../public/js/calibrate.js');
+  const made = [];
+  const el = () => {
+    const e = { className: '', style: {}, on: new Set(), kids: [], append(...k) { e.kids.push(...k); }, appendChild(k) { e.kids.push(k); }, remove() { e.removed = true; } };
+    e.classList = { add: (c) => e.on.add(c) };
+    made.push(e);
+    return e;
+  };
+  const frames = [];
+  const before = { document: global.document, window: global.window, raf: global.requestAnimationFrame };
+  global.document = { createElement: el, querySelector: () => null, body: el() };
+  global.window = { innerWidth: 1024, innerHeight: 768 };
+  global.requestAnimationFrame = (fn) => frames.push(fn);
+  t.after(() => { global.document = before.document; global.window = before.window; global.requestAnimationFrame = before.raf; });
+
+  const fastest = Math.min(...Object.values(CALIBRATION_SECONDS));
+  const t0 = performance.now();
+  const done = runBallCalibration({ recordScreenPosition() {} }, { seconds: fastest });
+  const note = made.find((e) => e.className === 'calib-note');
+  const step = (ms) => frames.shift()(t0 + ms);
+  step(100);
+  assert.ok(!note.on.has('gone'), 'the note is there at the start');
+  step(CALIBRATION_NOTE_MS - 100);
+  assert.ok(!note.on.has('gone'));
+  step(CALIBRATION_NOTE_MS + 100);
+  assert.ok(note.on.has('gone'), 'gone after 3 seconds');
+  assert.equal(CALIBRATION_NOTE_MS, 3000);
+  // The bottom row starts at waypoint 6 of 10; the fade (0.4s) is over well before that at any speed.
+  assert.ok(CALIBRATION_NOTE_MS + 400 < 0.6 * fastest * 1000);
+  step(fastest * 1000 + 100);
+  await done;
+
+  const css = fs.readFileSync(path.join(__dirname, '..', 'public', 'css', 'app.css'), 'utf8');
+  assert.match(css, /\.calib-note \{[^}]*transition: opacity \.4s;[^}]*\}/);
+  assert.match(css, /\.calib-note\.gone \{ opacity: 0; \}/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ \.calib-note \{ transition: none; \} \}/);
+  const map = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'docs', 'figma-map.json'), 'utf8'));
+  const block = map.blocks.find((b) => b.code === 'public/js/calibrate.js#NOTE_MS');
+  assert.deepEqual(block && block.figma, ['28:211', '28:224', '28:238', '28:252']);
+});
+
+// The vendored WebGazer regression keeps only its newest 50 training points (public/vendor/webgazer.js,
+// InitRegression: DataWindow(50), a ring buffer). Training every 60 ms fed it 130-200 points, so only
+// the last ~3 seconds of the path survived: nothing from the top-right or the bottom-left corner.
+test('ball calibration: the points the tracker keeps cover the whole path, at every speed', async (t) => {
+  const { runBallCalibration, CALIBRATION_SECONDS } = require('../public/js/calibrate.js');
+  const el = () => ({ className: '', style: {}, classList: { add() {} }, append() {}, appendChild() {}, remove() {} });
+  const frames = [];
+  const before = { document: global.document, window: global.window, raf: global.requestAnimationFrame };
+  const W = 1024;
+  const H = 768;
+  global.document = { createElement: el, querySelector: () => null, body: el() };
+  global.window = { innerWidth: W, innerHeight: H };
+  global.requestAnimationFrame = (fn) => frames.push(fn);
+  t.after(() => { global.document = before.document; global.window = before.window; global.requestAnimationFrame = before.raf; });
+
+  const KEPT = 50;
+  for (const [band, seconds] of Object.entries(CALIBRATION_SECONDS)) {
+    const fed = [];
+    const t0 = performance.now();
+    const done = runBallCalibration({ recordScreenPosition: (x, y) => fed.push([x / W, y / H]) }, { seconds });
+    for (let ms = 16; frames.length; ms += 1000 / 60) frames.shift()(t0 + ms);
+    await done;
+    const kept = fed.slice(-KEPT);
+    const near = (px, py) => kept.some(([x, y]) => Math.abs(x - px) < 0.12 && Math.abs(y - py) < 0.12);
+    for (const [px, py] of [[0.1, 0.15], [0.5, 0.15], [0.9, 0.15], [0.9, 0.5], [0.5, 0.5], [0.1, 0.5], [0.1, 0.9], [0.5, 0.9], [0.9, 0.9]]) {
+      assert.ok(near(px, py), `${band}: nothing kept near (${px}, ${py}); fed ${fed.length}`);
+    }
+    assert.ok(fed.length >= 40, `${band}: still uses most of the window (${fed.length})`);
   }
 });

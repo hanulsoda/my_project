@@ -10,6 +10,8 @@ set -u
 CONF=/opt/dahim/nginx/default.conf
 BLOCK="$(cd "$(dirname "$0")" && pwd)/reading.nginx.conf"
 BAK="${BAK:?set BAK to the backup file taken before this change}"
+# The rollback writes $BAK over the config: a mistyped path would empty the config of every site.
+[ -s "$BAK" ] || { echo "STOP: the backup $BAK does not exist or is empty. Nothing changed."; exit 1; }
 chk() { curl -sk -m 5 -o /dev/null -w '%{http_code}' --resolve "$1:443:127.0.0.1" "https://$1$2"; }
 
 if grep -q "reading.dahim.kr" "$CONF"; then echo "reading block already present: nothing to do"; exit 1; fi

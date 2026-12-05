@@ -515,3 +515,9 @@
   #field-table .f-title { order: -2; font-size: 16px; }
   .t-field-dl .cd-btn { width: 100%; }
 }
+
+/* 고대비(강제 색): the browser removes background colours, gradients and shadows, so the shapes that are
+   drawn only with them are redrawn here in system colours. */
+@media (forced-colors: active) {
+  .dh-status-chip::before { forced-color-adjust: none; background: CanvasText; }
+}

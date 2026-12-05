@@ -37,15 +37,16 @@ const sha256Hex = (s) => crypto.createHash('sha256').update(s).digest('hex');
 const normEmail = (v) => (typeof v === 'string' ? v.trim().toLowerCase() : '');
 const isValidPassword = (v) => typeof v === 'string' && v.length >= MIN_PASSWORD_LEN && v.length <= MAX_PASSWORD_LEN;
 
-function readSidCookie(req) {
+function readCookie(req, name) {
   const header = req.headers.cookie;
   if (!header) return null;
   for (const part of header.split(';')) {
     const eq = part.indexOf('=');
-    if (eq > 0 && part.slice(0, eq).trim() === 'sid') return part.slice(eq + 1).trim() || null;
+    if (eq > 0 && part.slice(0, eq).trim() === name) return part.slice(eq + 1).trim() || null;
   }
   return null;
 }
+const readSidCookie = (req) => readCookie(req, 'sid');
 
 function setSidCookie(res, value, maxAgeSec) {
   const attrs = [`sid=${value}`, 'Path=/', 'HttpOnly', 'SameSite=Lax', `Max-Age=${maxAgeSec}`];
@@ -303,5 +304,5 @@ async function ensureFirstAdmin(db, { email, password, now = Date.now }) {
 
 module.exports = {
   SSO_SESSION_TTL_MS, STUDENT_SESSION_TTL_MS,
-  createAuth, sha256Hex, hashPassword, verifyPassword, ensureFirstAdmin, normEmail, isValidPassword, MIN_PASSWORD_LEN, MAX_PASSWORD_LEN,
+  createAuth, readCookie, sha256Hex, hashPassword, verifyPassword, ensureFirstAdmin, normEmail, isValidPassword, MIN_PASSWORD_LEN, MAX_PASSWORD_LEN,
 };

@@ -104,6 +104,19 @@ test('passages export page', { skip: hasPhp ? false : 'no local php with pdo_sql
     assert.match(bad.content, /^가+/);
   });
 
+  await t.test('the default length range reaches the importer\'s widest window (1800), as the documented address has no max', () => {
+    const j = JSON.parse(run(st, DIRECTOR, 'mode=export&table=neasin_passages').body);
+    const long = j.items.find((i) => i.title === 'long');
+    assert.ok(long, 'a passage of about 1640 characters was left out');
+    assert.ok(long.char_count > 1500 && long.char_count <= 1800);
+  });
+
+  await t.test('an empty teacher number is not the director (as in reading_go.php)', () => {
+    assert.equal(run(st, { admin_logged_in: true, admin_teacher_id: '' }, 'mode=tables').status, 403);
+    for (const tid of [0, '0', null]) assert.equal(run(st, { admin_logged_in: true, admin_teacher_id: tid }, 'mode=tables').status, 200, JSON.stringify(tid));
+    assert.equal(run(st, { admin_logged_in: true }, 'mode=tables').status, 200, 'no teacher number at all');
+  });
+
   await t.test('length bound and LIMIT are pushed into SQL', () => {
     const r = run(st, DIRECTOR, 'mode=export&table=neasin_passages&min=150&max=1500&limit=10');
     const q = r.sql.split('\n').find((l) => /neasin_passages/.test(l));

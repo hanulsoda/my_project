@@ -65,5 +65,19 @@ check('secret trimmed before signing', hash_equals(hash_hmac('sha256', $b64, $se
 $p = json_decode(base64_decode(strtr($b64, '-_', '+/')), true);
 check('payload fields', array_keys($p) === ['v', 'role', 'uid', 'sid', 'exp', 'n'] && $p['exp'] === 1300 && preg_match('/^[0-9a-f]{32}$/', $p['n']) === 1);
 check('two tokens never share a nonce', $t !== reading_sso_token('teacher', '12', '', $secret, 1000));
+// Browser binding: with a bind value the token is version 2 and names the value's sha256, never the value.
+$bind = str_repeat('ab', 16);
+$t2 = reading_sso_token('teacher', '12', '', $secret, 1000, $bind);
+[$b64, $sig] = explode('.', $t2);
+$p = json_decode(base64_decode(strtr($b64, '-_', '+/')), true);
+check('bound payload fields', array_keys($p) === ['v', 'role', 'uid', 'sid', 'exp', 'n', 'b'] && $p['v'] === 2 && $p['b'] === hash('sha256', $bind));
+check('bound token signed', hash_equals(hash_hmac('sha256', $b64, $secret), $sig));
+check('the bind value itself is not in the token', !str_contains(base64_decode(strtr($b64, '-_', '+/')), $bind));
+check('without a bind value the token stays version 1', json_decode(base64_decode(strtr(explode('.', $t)[0], '-_', '+/')), true)['v'] === 1);
+foreach (['', 'abc', str_repeat('AB', 16), str_repeat('ab', 16) . "\n", str_repeat('ab', 17), str_repeat('zz', 16)] as $bad) {
+    $threw = false;
+    try { reading_sso_token('teacher', '12', '', $secret, 1000, $bad); } catch (InvalidArgumentException) { $threw = true; }
+    check('bad bind value refused: ' . json_encode($bad), $threw);
+}
 echo $fails === 0 ? "ALL OK\n" : "$fails FAILED\n";
 exit($fails === 0 ? 0 : 1);

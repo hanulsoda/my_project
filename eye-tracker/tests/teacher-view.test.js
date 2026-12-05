@@ -145,7 +145,7 @@ test('children page: design D2 v2 structure, no real-name field, delete keeps th
   const js = read('js/children.js');
   // the permanent-deletion warning stays (its own red line under "지워지는 것", design D2 mobile)
   assert.match(js, /warn: '영구 삭제예요\. 지운 뒤에는 되돌릴 수 없고, 이미 보낸 보고서 링크도 열리지 않아요\.'/);
-  assert.match(js, /summaryTiles\(children, last\.by, Date\.now\(\)\)/, 'the tiles are counted in the browser from the list data');
+  assert.match(js, /summaryTiles\(children, Date\.now\(\)\)/, 'the tiles are counted in the browser from the list data');
   assert.match(js, /confirmDialog\(\{\s*title: `\$\{child\.code\} 아이를 삭제할까요\?`/);
   assert.match(js, /me\.role !== 'admin'/, 'teacher / director tabs follow the role');
   assert.match(js, /\/api\/admin\/teachers\/\$\{t\.id\}\/\$\{t\.disabled \? 'enable' : 'disable'\}/);
@@ -189,24 +189,21 @@ test('isStale: never measured, or more than 30 days (not 30 exactly)', () => {
   assert.equal(tv.isStale(Date.parse('2026-10-29T09:00:00+09:00'), now), false, '30 days ago is not yet stale');
   assert.equal(tv.isStale(Date.parse('2026-10-28T23:00:00+09:00'), now), true, '31 days ago is stale');
   assert.equal(tv.isStale(Date.parse('2026-11-27T09:00:00+09:00'), now), false);
-  assert.equal(tv.lastMeasuredAt([]), null);
-  assert.equal(tv.lastMeasuredAt([{ startedAt: 5 }, { startedAt: 9 }, { startedAt: 7 }]), 9);
 });
 
-test('summaryTiles: the four list tiles from the list and the newest measurement per child', () => {
+test('summaryTiles: the four list tiles from the list, which carries each child\'s newest measurement', () => {
   const now = Date.parse('2026-11-28T10:00:00+09:00');
   const at = (s) => Date.parse(`${s}+09:00`);
+  const measured = (s) => ({ latest: { startedAt: at(s), metrics: {} } });
   const kids = [
-    kid(1, 'E-0312', 'ㄱㅁ', { group: '3학년 읽기반' }),
-    kid(2, 'E-0317', 'ㅅㅇ', { group: '3학년 읽기반' }),
-    kid(3, 'E-0408', 'ㅈㅎ', { group: '4학년 읽기반', consentDate: null }),
-    kid(4, 'M-0105', 'ㅇㅈ', { group: '중등 A반' }),
-    kid(5, 'M-0113', 'ㅂㄷ', { group: '중등 A반' }),
-    kid(6, 'H-0021', 'ㄴㅅ'),
+    kid(1, 'E-0312', 'ㄱㅁ', { group: '3학년 읽기반', ...measured('2026-11-26T14:05:00') }),
+    kid(2, 'E-0317', 'ㅅㅇ', { group: '3학년 읽기반', ...measured('2026-11-24T10:20:00') }),
+    kid(3, 'E-0408', 'ㅈㅎ', { group: '4학년 읽기반', consentDate: null, latest: null }),
+    kid(4, 'M-0105', 'ㅇㅈ', { group: '중등 A반', ...measured('2026-11-23T00:00:00') }),
+    kid(5, 'M-0113', 'ㅂㄷ', { group: '중등 A반', ...measured('2026-10-19T10:00:00') }),
+    kid(6, 'H-0021', 'ㄴㅅ', { latest: null }),
   ];
-  const last = new Map([[1, at('2026-11-26T14:05:00')], [2, at('2026-11-24T10:20:00')], [3, null],
-    [4, at('2026-11-23T00:00:00')], [5, at('2026-10-19T10:00:00')], [6, null]]);
-  const t = tv.summaryTiles(kids, last, now);
+  const t = tv.summaryTiles(kids, now);
   assert.equal(t.total, 6);
   assert.equal(t.groups, 3);
   assert.equal(t.noGroup, 1);
@@ -214,12 +211,7 @@ test('summaryTiles: the four list tiles from the list and the newest measurement
   assert.equal(t.measuredThisWeek, 3, 'Monday 00:00 counts as this week');
   assert.deepEqual(t.needConsent, [3]);
   assert.deepEqual(t.stale, [5, 6], 'no-consent children are only in the consent tile');
-  // still loading one child's sessions: date-based counts are unknown, the rest is ready
-  const partial = tv.summaryTiles(kids, new Map([[1, null]]), now);
-  assert.equal(partial.measuredThisWeek, null);
-  assert.equal(partial.stale, null);
-  assert.deepEqual(partial.needConsent, [3]);
-  const none = tv.summaryTiles([], new Map(), now);
+  const none = tv.summaryTiles([], now);
   assert.deepEqual([none.total, none.groups, none.measuredThisWeek, none.stale.length], [0, 0, 0, 0]);
 });
 
@@ -247,4 +239,13 @@ test('trendPlot: one line through reliable points, 참고용 keeps a slot with n
   const empty = tv.trendPlot([p('10-02', 50, false)]);
   assert.equal(empty.base, null);
   assert.equal(empty.line, '');
+});
+
+// The list no longer gets the speed of a reading made with a pace band (the band sets it):
+// the cell said "분당 0어절".
+test('latestSummary: a pace-band reading names the band instead of a speed', () => {
+  const { latestSummary } = require('../public/js/teacher-view.js');
+  const m = { wpm: null, linesRead: 8, totalLines: 8, completed: true, reliable: true, detail: 'line', quality: 0.9, wordsRead: 60 };
+  assert.equal(latestSummary([{ id: 1, startedAt: 5, metrics: m }]).text, '속도 띠로 읽음 · 8/8줄 · 끝까지 읽음');
+  assert.equal(latestSummary([{ id: 1, startedAt: 5, metrics: { ...m, wpm: 120.4 } }]).text, '분당 120어절 · 8/8줄 · 끝까지 읽음');
 });

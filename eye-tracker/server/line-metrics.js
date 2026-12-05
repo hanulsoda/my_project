@@ -813,6 +813,9 @@ function computeOnePage(samples, words, screen, opts = {}) {
 
   const t0 = fixations[0].tStart;
   const passes = splitPasses(fixations, layout, t0);
+  const work = opts.work || { left: WORK_BUDGET };
+  if (passes.length * L > work.left) return withDebug(emptyLineMetrics(L), opts);
+  work.left -= passes.length * L;
   let main = passes.filter((q) => q.n >= MAIN_PASS_FIXATIONS);
   if (main.length === 0) main = passes;
 
@@ -979,6 +982,12 @@ function withDebug(metrics, opts, extra) {
 // valid page belong to page 0; a session whose words are all on page 0 takes the single-page
 // path unchanged.
 const MAX_PAGE = 50;
+// Analysis work for one upload, counted as passes x lines summed over its pages. The decoding cost
+// grows with that product, and it runs on the server's only thread: a schema-valid upload of
+// 2000 one-word lines and thousands of tiny passes held every other request for about 15 seconds.
+// A long real reading stays under about 30,000 (10 pages x 25 lines x 125 passes); past the budget
+// a page is not analysed and comes back as "no data".
+const WORK_BUDGET = 200000;
 const pageOf = (o) => (o && Number.isInteger(o.page) && o.page >= 0 && o.page <= MAX_PAGE ? o.page : 0);
 
 function computeLineMetrics(samples, words, screen, opts = {}) {
@@ -997,7 +1006,7 @@ function computeLineMetrics(samples, words, screen, opts = {}) {
       if (pg) pg.samples.push(s);
     }
   }
-  return combinePages([...pages.entries()].sort((a, b) => a[0] - b[0]).map((e) => e[1]), words, screen, opts);
+  return combinePages([...pages.entries()].sort((a, b) => a[0] - b[0]).map((e) => e[1]), words, screen, { ...opts, work: { left: WORK_BUDGET } });
 }
 
 function combinePages(pages, words, screen, opts) {
@@ -1074,4 +1083,4 @@ function combinePages(pages, words, screen, opts) {
   return metrics;
 }
 
-module.exports = { computeLineMetrics, LINE_RELIABLE_MIN, MAX_PAGE };
+module.exports = { computeLineMetrics, LINE_RELIABLE_MIN, MAX_PAGE, WORK_BUDGET };

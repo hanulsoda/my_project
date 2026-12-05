@@ -301,6 +301,8 @@ function main(argv = process.argv.slice(2), { log = console.log, cwd = process.c
   const base = JSON.parse(fs.readFileSync(basePath, 'utf8'));
   const exportJson = JSON.parse(fs.readFileSync(resolve(opts.input), 'utf8'));
   const { pool, summary } = buildPool(exportJson, { ...opts, bandStyle: bandStyleOf(base) });
+  // The export of another table, or an empty one: keep the pool on disk rather than write an empty one.
+  if (!pool.length) throw new Error(`no passage could be taken from ${opts.input}; is it the export of the passage table? Nothing was written.`);
   const merged = mergeIntoBase(base, pool);
   const tmp = `${out}.tmp`;
   fs.writeFileSync(tmp, `${JSON.stringify(merged, null, 2)}\n`);

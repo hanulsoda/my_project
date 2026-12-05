@@ -13,7 +13,7 @@
  *        → passages_neasin_passages.json 파일을 내려받습니다(HTML 태그를 지운 본문 포함).
  *      문해력 트레이너의 수준별 쉬운 지문: ...?mode=export&table=ebs_passages_simplified
  *      (본문 열은 content 또는 simplified_content 를 자동으로 고릅니다.)
- *      선택 조건: &min=150 &max=1500 (본문 글자 수 범위), &limit=3000(최대 5000), &grade=값, &level=값
+ *      선택 조건: &min=150 &max=1800 (본문 글자 수 범위), &limit=3000(최대 5000), &grade=값, &level=값
  *
  * 내보낼 수 있는 테이블은 아래 PASSAGE_TABLES 목록에 적힌 것뿐입니다(상담·게시판 등 다른 테이블은 400).
  * 다른 지문 테이블이 필요하면 그 목록에 이름을 한 줄 더하세요.
@@ -39,10 +39,10 @@ function fail(int $code, string $msg): never {
     exit;
 }
 
-// 원장만: 관리자 로그인이고 강사 번호가 없거나 정확히 0.
-$tid = $_SESSION['admin_teacher_id'] ?? 0;
+// 원장만: 관리자 로그인이고 강사 번호가 없거나 정확히 0 (빈 문자열은 원장이 아님: reading_go.php 와 같은 규칙).
+$tid = $_SESSION['admin_teacher_id'] ?? null;
 $isDirector = !empty($_SESSION['admin_logged_in'])
-    && (($tid === 0 || $tid === '0' || $tid === '' || $tid === null));
+    && ($tid === 0 || $tid === '0' || $tid === null);
 if (!$isDirector) fail(403, '원장 계정으로 로그인한 뒤 열어 주세요.');
 // 세션 값은 더 쓰지 않으므로 잠금을 바로 풀어, 내보내는 동안 원장의 다른 탭이 멈추지 않게 합니다.
 session_write_close();
@@ -101,7 +101,8 @@ $use = array_values(array_unique(array_intersect($want, $cols)));
 $select = implode(', ', array_map(fn($c) => '`' . $c . '`', $use));
 
 $min = max(0, (int)($_GET['min'] ?? 150));
-$max = max($min, (int)($_GET['max'] ?? 1500));
+// 기본 위쪽 경계는 가져오기(import-passages)의 가장 넓은 구간(700~1800자)에 맞춥니다.
+$max = max($min, (int)($_GET['max'] ?? 1800));
 $limit = min(LIMIT_MAX, max(1, (int)($_GET['limit'] ?? LIMIT_DEFAULT)));
 
 // 글자 수 조건과 LIMIT 를 SQL 로 먼저 좁힙니다. 태그·엔티티는 PHP 에서 지우므로 원문 길이는 지운 뒤보다

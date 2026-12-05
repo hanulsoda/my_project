@@ -192,3 +192,27 @@ test('비상 로그인·초대: the Figma lg button, and a sentence instead of a
   assert.match(read('js/login.js'), sentence);
   assert.match(read('js/invite.js'), sentence);
 });
+
+test('고대비(강제 색): shapes drawn only with a background colour or gradient are redrawn in system colours', () => {
+  // The browser removes background colours, gradients and shadows in this mode. Found by the browser
+  // pass of 2026-12-03 (docs/design-audit.md 8절): the calibration ball and the accuracy-check marks vanished.
+  const need = {
+    'read.css': ['.calib-ball', '.pace-band', '.pill-icon'],
+    'measure.css': ['.target.done', '.target.current', '.step-bar-fill', '.lg-done', '.lg-current', '.verdict-shape'],
+    'report.css': ['.line-ink'],
+    'app.css': ['.badge.dot::before', '.dot-list li::before'],
+    'teacher.css': ['.dh-status-chip::before'],
+  };
+  for (const [file, selectors] of Object.entries(need)) {
+    const css = read(`css/${file}`);
+    const at = css.indexOf('@media (forced-colors: active) {');
+    assert.ok(at >= 0, `${file} has a forced-colours block`);
+    const block = css.slice(at, css.indexOf('\n}', at));
+    for (const s of selectors) assert.ok(block.includes(s), `${file}: ${s}`);
+    assert.match(block, /forced-color-adjust: none/, file);
+    assert.doesNotMatch(block, /var\(--|#[0-9a-f]{3,8}\b|rgba?\(/i, `${file}: system colours only`);
+  }
+  // the ball keeps its centre mark, and the band becomes a frame so the words under it stay readable
+  assert.match(read('css/read.css'), /\.calib-ball \{ forced-color-adjust: none; background: radial-gradient\(circle, Canvas 0 6px, CanvasText 6\.5px\); \}/);
+  assert.match(read('css/read.css'), /\.pace-band \{[^}]*background: none;[^}]*outline: 3px solid Highlight;/);
+});

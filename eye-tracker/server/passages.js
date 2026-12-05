@@ -92,8 +92,16 @@ function createPassageStore(data) {
   };
 }
 
+// A file in use must hold our passage set: every grade band has its reference passage. Any other
+// JSON (the academy export saved under the pool's name) would start the app with nothing to read.
 function loadPassageFile(file) {
-  return createPassageStore(JSON.parse(fs.readFileSync(file, 'utf8')));
+  const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+  for (const band of GRADE_BANDS) {
+    if (!data || !Array.isArray(data[band]) || !data[band].some((p) => p && p.kind === 'reference')) {
+      throw new Error(`passages: ${file} has no reference passage for ${band}; is it a passage set made by scripts/import-passages.js?`);
+    }
+  }
+  return createPassageStore(data);
 }
 
 const store = loadPassageFile(process.env.PASSAGES_FILE || DEFAULT_FILE);

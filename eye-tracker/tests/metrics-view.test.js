@@ -347,3 +347,33 @@ test('report.js: another passage is never called the first measurement, and its 
   assert.match(src, /glanceSentence\(m, previous === null && !other, aid\)/);
   assert.match(src, /otherPassage: other,/);
 });
+
+test('print: a report a little taller than one A4 page is shrunk to fit; one that would become unreadable is left alone', () => {
+  const { printFit, PRINT_PAGE } = require('../public/js/metrics-view.js');
+  // A4 (210 x 297mm) less the 12.7mm margin on each side, in CSS px (96 per inch), rounded down in height.
+  const html = fs.readFileSync(path.join(__dirname, '../public/report.html'), 'utf8');
+  assert.match(html, /@page \{ size: A4; margin: 12\.7mm; \}/);
+  assert.deepEqual(PRINT_PAGE, { w: Math.round((210 - 25.4) * 96 / 25.4), h: Math.floor((297 - 25.4) * 96 / 25.4) });
+  assert.deepEqual(PRINT_PAGE, { w: 698, h: 1026 });
+  // fitsAt(zoom) lays the report out at that zoom and says whether it is one page. The measured
+  // height of a report that does not fit includes the gap before the next page, so it is tried, not computed.
+  const tried = [];
+  const need = (max) => (z) => { tried.push(z); return z <= max; };
+  assert.equal(printFit(need(1)), 1);
+  assert.deepEqual(tried, [1], 'a report that fits is not touched');
+  assert.equal(printFit(need(0.93)), 0.9, 'the largest step that fits');
+  assert.equal(printFit(need(0.8)), 0.8);
+  tried.length = 0;
+  assert.equal(printFit(need(0.79)), 1, 'below 80% the text is too small: two pages at full size instead');
+  assert.deepEqual(tried, [1, 0.95, 0.9, 0.85, 0.8]);
+
+  // The number of pages is fixed before the print layout exists (a zoom set from the print media
+  // listener leaves an empty second page), so the zoom is chosen in beforeprint, with the print rules
+  // switched on for a moment at the printable width, and removed in afterprint.
+  const js = fs.readFileSync(path.join(__dirname, '../public/js/report.js'), 'utf8');
+  assert.doesNotMatch(js, /matchMedia\('print'\)/);
+  const before = js.slice(js.indexOf("addEventListener('beforeprint'"), js.indexOf("addEventListener('afterprint'"));
+  assert.match(before, /r\.media\.mediaText = 'all'[\s\S]*style\.width = `\$\{PRINT_PAGE\.w\}px`[\s\S]*setZoom\(printFit\([\s\S]*style\.width = ''[\s\S]*r\.media\.mediaText = 'print'/);
+  assert.match(before, /main\.getBoundingClientRect\(\)\.height <= PRINT_PAGE\.h/);
+  assert.match(js, /addEventListener\('afterprint', \(\) => setZoom\(1\)\)/);
+});

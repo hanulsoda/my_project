@@ -4,7 +4,7 @@
 (function () {
   const RA = window.ReadingApp;
   const { h, trendChart, reportDisplay, reportTiles, glanceSentence, lineMap, longDwellSentence, aidNote } = RA;
-  const { reportTrend, previousReliableWpm, trendSentence } = RA;
+  const { reportTrend, previousReliableWpm, trendSentence, PRINT_PAGE, printFit } = RA;
   const $ = (id) => document.getElementById(id);
   const GRADE = { elementary: '초등', middle: '중등', high: '고등' };
 
@@ -101,5 +101,19 @@
   }
 
   $('print').addEventListener('click', () => window.print());
+  // One A4 page. The number of pages is fixed before the print layout exists, so the zoom is chosen
+  // in beforeprint: the print rules are switched on for a moment at the printable width and the
+  // report is tried at a few zooms (metrics-view.js printFit). Nothing is painted in between.
+  const main = document.querySelector('main.report');
+  const setZoom = (z) => { main.style.zoom = z === 1 ? '' : String(z); };
+  window.addEventListener('beforeprint', () => {
+    const rules = [...document.styleSheets].flatMap((s) => [...s.cssRules]).filter((r) => r.media && r.media.mediaText === 'print');
+    for (const r of rules) r.media.mediaText = 'all';
+    document.documentElement.style.width = `${PRINT_PAGE.w}px`;
+    setZoom(printFit((z) => { setZoom(z); return main.getBoundingClientRect().height <= PRINT_PAGE.h; }));
+    document.documentElement.style.width = '';
+    for (const r of rules) r.media.mediaText = 'print';
+  });
+  window.addEventListener('afterprint', () => setZoom(1));
   load();
 })();

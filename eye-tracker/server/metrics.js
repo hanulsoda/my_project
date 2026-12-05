@@ -221,4 +221,16 @@ function publicMetrics(metrics) {
   return rest;
 }
 
-module.exports = { detectFixations, assignToWords, computeMetrics, applyQualityRule, publicMetrics, isReferenceOnly };
+// What leaves the server for a parent. A 참고용 reading has no figure worth showing (the page shows
+// none), so none is sent; `quality`, `totalLines` and a wordsRead of exactly 0 stay, because the page
+// tells "참고용" from "측정 실패" by them. Returns a copy.
+const REFERENCE_HIDDEN = ['wpm', 'completed', 'durationSec', 'regressions', 'skippedLines', 'linesRead', 'driftPx'];
+function parentMetrics(metrics) {
+  const m = publicMetrics(metrics);
+  if (!isReferenceOnly(m)) return m;
+  for (const k of REFERENCE_HIDDEN) if (k in m) m[k] = null;
+  if (m.wordsRead !== 0) m.wordsRead = null;
+  return m;
+}
+
+module.exports = { detectFixations, assignToWords, computeMetrics, applyQualityRule, publicMetrics, parentMetrics, isReferenceOnly };

@@ -194,7 +194,12 @@ function createAdminRouter({ db, now, config = {} }) {
     }
     const day = new Date(now() + KST_OFFSET_MS).toISOString().slice(0, 10).replaceAll('-', '');
     res.set('Cache-Control', 'no-store');
-    res.download(copy.file, `reading-backup-${day}.db`, (err) => {
+    // Sent whole: every request makes a new copy, and a part of one copy must never be joined to a
+    // part of another, so a Range is ignored and no date is offered to resume with. (Express still
+    // adds its ETag here; with no-store and no ranges nothing uses it.) dotfiles: the copy's
+    // temporary folder may sit under a dot-directory, which the default would answer with 404.
+    const whole = { acceptRanges: false, lastModified: false, dotfiles: 'allow' };
+    res.download(copy.file, `reading-backup-${day}.db`, whole, (err) => {
       fs.rm(copy.dir, { recursive: true, force: true }, () => {});
       if (err && !res.headersSent) res.status(500).json({ error: 'backup_failed' });
     });

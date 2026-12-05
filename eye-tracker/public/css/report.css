@@ -79,6 +79,11 @@
 .empty-card h1 { font-size: 20px; line-height: 1.4; margin: 0; }
 .empty-card p { font-size: 16px; line-height: 1.6; color: var(--text-muted); }
 
+/* 고대비(강제 색): the browser removes background colours, gradients and shadows, so the shapes that are
+   drawn only with them are redrawn here in system colours. */
+@media (forced-colors: active) {
+  .line-ink, .line-map li.long .line-ink { forced-color-adjust: none; background: CanvasText; opacity: 1; }
+}
 /* A4 (794x1123 frames) */
 @media print {
   .print-only { display: revert !important; }

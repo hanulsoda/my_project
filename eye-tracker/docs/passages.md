@@ -10,7 +10,7 @@
 ## 1. 학원 DB에서 내보내기
 
 1. 원장 계정으로 다힘 사이트에 로그인해요.
-2. 브라우저에서 `…/question_bank_neasin/api/reading_passages_export.php?mode=export&table=ebs_passages_simplified&limit=5000`을 열어요. (`deploy/academy-site/reading_passages_export.php`, 읽기 전용, 원장만 열 수 있어요.)
+2. 브라우저에서 `…/question_bank_neasin/api/reading_passages_export.php?mode=export&table=ebs_passages_simplified&limit=5000&max=1800`을 열어요. `max=1800`을 빼면 학원 사이트에 올라가 있는 예전 파일은 1500자까지만 내보내서, 가져오기가 쓰는 긴 글(고등 구간 1800자까지)이 빠져요. (`deploy/academy-site/reading_passages_export.php`, 읽기 전용, 원장만 열 수 있어요.)
 3. 내려받은 JSON 파일(`{"table":…, "items":[{"id", "grade_level", "simplified_content", "char_count"}], "count":…}`)을 읽기 서버로 옮겨요. 파일은 다른 사람이 못 읽게 두세요(`chmod 600`). 메일이나 메신저로 보내지 마세요.
 
 `original_id`나 제목 열은 없어도 돼요. 제목은 가져올 때 첫 문장으로 만들어요.
@@ -43,7 +43,7 @@ node scripts/import-passages.js ~/ebs-export.json --out data/passages.local.json
 1. 가져오기로 `eye-tracker/data/passages.local.json`을 만들어요.
 2. `.env`에 `PASSAGES_FILE=/app/data/passages.local.json`을 넣어요(`.env.example`에 주석으로 있어요).
 3. `docker compose up -d --build`. Dockerfile이 `data/passages*.json`을 이미지에 넣어요(`.dockerignore`에서 `passages.local.json`만 허용).
-4. 로그에 `passages: 882 pool passages from /app/data/passages.local.json`처럼 나오면 돼요. `PASSAGES_FILE`이 가리키는 파일이 없거나 잘못되면 서버가 시작하지 않아요(조용히 샘플로 바뀌지 않게).
+4. 로그에 `passages: 882 pool passages from /app/data/passages.local.json`처럼 나오면 돼요. `PASSAGES_FILE`이 가리키는 파일이 없거나, 잘렸거나, 지문 묶음이 아니면(학년군마다 기준 지문이 있어야 해요) 서버가 시작하지 않아요(조용히 샘플로 바뀌지 않게). 가져오기도 내보내기 파일에서 쓸 글을 하나도 못 찾으면 아무것도 쓰지 않고 멈춰요.
 
 학원 지문이 바뀌면 1~3을 다시 해요. 이미 읽은 기록의 `passageId`(`ebs-<id>`)는 학원 DB의 `id`에서 오므로, 같은 글은 같은 id를 유지해요. 풀에서 빠진 글을 읽은 기록도 그대로 남고, 지문 제목만 비어 보여요.
 

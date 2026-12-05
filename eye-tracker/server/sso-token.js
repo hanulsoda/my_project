@@ -2,6 +2,7 @@
 // Entry tokens from the academy (Dahim) site. Contract (docs/sso.md):
 //   token   = <payload_b64url>.<sig_hex>
 //   payload = {"v":1,"role":"director|teacher|student","uid":"..","sid":"..","exp":<unix s>,"n":"<hex>"}
+//   version 2 adds "b": sha256 hex of the browser-binding cookie the academy page set (routes/sso.js)
 //   sig     = lowercase hex HMAC-SHA256(secret, payload_b64url as ASCII)
 // The signature is checked (constant time) before the payload is even decoded. Anything that is
 // not exactly a valid token is refused; the reason is for tests only and never leaves the server.
@@ -17,7 +18,9 @@ const NONCE_RE = /^[0-9a-f]{16,64}$/;
 const TEACHER_UID_RE = /^[1-9]\d{0,9}$/; // admin_teacher_id > 0 on the academy site
 const DIRECTOR_UID_RE = /^[A-Za-z0-9_-]{1,32}$/;
 const STUDENT_ID_RE = /^\d{4,12}$/; // academy student numbers are zero-padded ("0123")
+const BIND_RE = /^[0-9a-f]{64}$/;
 const KEYS = ['exp', 'n', 'role', 'sid', 'uid', 'v'];
+const KEYS_V2 = ['b', ...KEYS];
 
 const fail = (reason) => ({ ok: false, reason });
 // The instant (ms) a token stops verifying; its nonce must be kept at least until then.
@@ -27,8 +30,10 @@ const isPlainObject = (v) => typeof v === 'object' && v !== null && !Array.isArr
 function checkPayload(p) {
   if (!isPlainObject(p)) return 'shape';
   const keys = Object.keys(p).sort();
-  if (keys.length !== KEYS.length || keys.some((k, i) => k !== KEYS[i])) return 'fields';
-  if (p.v !== 1) return 'version';
+  const want = p.v === 2 ? KEYS_V2 : KEYS;
+  if (keys.length !== want.length || keys.some((k, i) => k !== want[i])) return 'fields';
+  if (p.v !== 1 && p.v !== 2) return 'version';
+  if (p.v === 2 && (typeof p.b !== 'string' || !BIND_RE.test(p.b))) return 'binding';
   if (typeof p.uid !== 'string' || typeof p.sid !== 'string' || typeof p.n !== 'string') return 'types';
   if (!Number.isSafeInteger(p.exp)) return 'exp';
   if (!NONCE_RE.test(p.n)) return 'nonce';

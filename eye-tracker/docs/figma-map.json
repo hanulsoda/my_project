@@ -39,7 +39,6 @@
     "read.html": [
       "25:839",
       "27:537",
-      "27:600",
       "28:201",
       "28:267",
       "29:1793",
@@ -56,6 +55,7 @@
       "25:1488",
       "27:117",
       "27:289",
+      "124:436",
       "87:236",
       "87:420",
       "106:330",
@@ -93,7 +93,8 @@
       "25:406",
       "25:1231",
       "27:117",
-      "27:289"
+      "27:289",
+      "124:436"
     ]
   },
   "blocks": [
@@ -216,6 +217,95 @@
         "118:60"
       ],
       "order": "Figma frames redrawn to today's screens first (2026-12-03), then the sentence and the lg button in code"
+    },
+    {
+      "name": "읽기 화면 — 오늘은 더 저장할 수 없음 (학생 계정의 하루 저장 한도)",
+      "code": "public/read.html#s-limit",
+      "figma": [
+        "133:771"
+      ],
+      "order": "Figma frame first (2026-12-03), then the screen in code"
+    },
+    {
+      "name": "읽기 화면 — 카메라 문제 안내 카드 4종 (허용되지 않음 · 카메라 없음 · 다른 곳에서 사용 중 · 부품을 불러오지 못함)",
+      "code": "public/read.html#s-camera",
+      "figma": [
+        "27:547",
+        "27:563",
+        "27:575",
+        "27:587"
+      ],
+      "order": "Figma frames first (drawn earlier; on 2026-12-03 their sentences were brought to the tone of the child screens and the error-code line to the real error text), then the screen in code"
+    },
+    {
+      "name": "읽기 화면 — 저장하지 못했을 때 서버가 알려 준 오류 한 줄",
+      "code": "public/read.html#fail-text",
+      "figma": [
+        "140:769"
+      ],
+      "order": "code first (earlier), recorded in Figma from the code on 2026-12-03"
+    },
+    {
+      "name": "읽기 준비 화면 — 새 지문을 학원 지문 풀에서 고르기 (수준, 지문 고르기, 다른 지문 보기)",
+      "code": "public/read.html#level-field",
+      "figma": [
+        "148:910"
+      ],
+      "order": "code first (2026-11, before the rule); found missing from Figma on 2026-12-03 and recorded in Figma from the code the same day"
+    },
+    {
+      "name": "읽기 준비 화면 — 학생에게 보이는 \"오늘 읽을 글\" 한 줄",
+      "code": "public/read.html#student-passage",
+      "figma": [
+        "148:975"
+      ],
+      "order": "code first (2026-11, before the rule); found missing from Figma on 2026-12-03 and recorded in Figma from the code the same day"
+    },
+    {
+      "name": "읽기 준비 화면 — 시작하지 못한 이유 한 줄 (화면이 작음 등, 단추 위)",
+      "code": "public/read.html#setup-error",
+      "figma": [
+        "148:845"
+      ],
+      "order": "code first (earlier); the old frame showed a warning box beside the button, redrawn in Figma from the code on 2026-12-03"
+    },
+    {
+      "name": "읽기 화면 — 보호자 동의일이 없을 때의 안내 카드",
+      "code": "public/read.html#s-consent",
+      "figma": [
+        "149:790"
+      ],
+      "order": "code first (earlier); the old frame showed the setup screen with its choices switched off, redrawn in Figma from the code on 2026-12-03"
+    },
+    {
+      "name": "읽기 화면 — 불러오는 중 (가운데 뼈대 카드)",
+      "code": "public/read.html#s-loading",
+      "figma": [
+        "149:805"
+      ],
+      "order": "code first (earlier); the old frame showed a skeleton inside the setup layout, redrawn in Figma from the code on 2026-12-03"
+    },
+    {
+      "name": "자리 잡기 — 세로 화면(1024px 미만)에서 상태 카드 3개를 한 줄씩 (다 좋아요 · 맞추는 중 · 얼굴 없음 · 카메라 켜는 중)",
+      "code": "public/css/read.css#Upright tablet",
+      "figma": [
+        "153:409",
+        "153:427",
+        "153:448",
+        "153:467"
+      ],
+      "order": "Figma frames first (2026-12-03), then the rows in read.css; before, the cards wrapped into two and one with no frame for it"
+    },
+    {
+      "name": "공 따라가기 — 안내 한 줄은 처음 3초만 (시작 · 3초 뒤 · 아랫줄 · 끝나기 직전)",
+      "code": "public/js/calibrate.js#NOTE_MS",
+      "figma": [
+        "28:211",
+        "28:224",
+        "28:238",
+        "28:252"
+      ],
+      "order": "Figma frames redrawn first (2026-12-03: the real zig-zag path, the note only at the start), then the three seconds in calibrate.js"
     }
   ],
   "gaps": []

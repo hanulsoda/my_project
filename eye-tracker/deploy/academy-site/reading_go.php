@@ -10,6 +10,8 @@ declare(strict_types=1);
 
 // ---- 설정 (학원 서버에 맞게 고치세요) ---------------------------------------------------
 const READING_BASE_URL = 'https://reading.dahim.kr';
+// 다힘 사이트와 읽기 시선 기록 주소가 함께 속한 도메인(쿠키가 두 곳 모두에 닿아야 합니다)
+const READING_COOKIE_DOMAIN = 'dahim.kr';
 const ACADEMY_LOGIN_URL = '/';  // 로그인 안 된 사람을 보낼 다힘 주소(첫 화면에서 로그인)
 // 비밀값: 환경변수 DAHIM_READING_SECRET, 없으면 웹 루트 밖의 PHP 파일(return '...';)
 // 기본값: 이 파일이 웹 폴더(public_html)에 있으면, 그 바로 위 폴더의 reading_secret.php (웹에서 안 보이는 곳)
@@ -82,10 +84,17 @@ if (strlen($secret) < READING_MIN_SECRET_LEN) {
     reading_fail('읽기 시선 기록 연결이 아직 설정되지 않았어요. 원장님께 알려 주세요.', 503);
 }
 
+// 입장 토큰을 이 브라우저에 묶습니다: 무작위 값을 5분짜리 쿠키로 심고 토큰에는 그 해시만 넣습니다.
+// 읽기 서버는 쿠키가 맞을 때만 받으므로, 입장 주소를 남에게 보내도 그 사람 브라우저에서는 열리지 않습니다.
 try {
-    $token = reading_sso_token($decision['role'], $decision['uid'], $decision['sid'], $secret);
+    $bind = bin2hex(random_bytes(16));
+    $token = reading_sso_token($decision['role'], $decision['uid'], $decision['sid'], $secret, null, $bind);
 } catch (Throwable) {
     reading_fail('지금은 들어갈 수 없어요. 다시 로그인해 주세요.');
 }
+setcookie('reading_bind', $bind, [
+    'expires' => time() + READING_TOKEN_TTL, 'path' => '/sso', 'domain' => READING_COOKIE_DOMAIN,
+    'secure' => true, 'httponly' => true, 'samesite' => 'Lax',
+]);
 header('Location: ' . reading_sso_url(READING_BASE_URL, $token, $decision['next']), true, 302);
 exit;

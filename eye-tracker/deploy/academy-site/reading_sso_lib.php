@@ -5,6 +5,7 @@
 //   토큰 = <payload_b64url>.<sig_hex>
 //   payload = {"v":1,"role":"director|teacher|student","uid":"..","sid":"..","exp":<초>,"n":"<16바이트 hex>"}
 //   sig = hash_hmac('sha256', payload_b64url, 비밀값)  (소문자 hex)
+//   브라우저 묶기: $bind(쿠키에 심은 값)를 주면 "v":2 이고 "b": sha256($bind) 가 붙습니다(값 자체는 넣지 않음).
 // 이름 같은 개인정보는 토큰에 넣지 않습니다.
 declare(strict_types=1);
 
@@ -19,7 +20,8 @@ function reading_b64url(string $raw): string
 }
 
 // $role/$uid/$sid는 세션에서만 얻은 값이어야 합니다. 형식이 틀리면 예외(토큰을 만들지 않음).
-function reading_sso_token(string $role, string $uid, string $sid, string $secret, ?int $now = null): string
+// $bind: reading_go.php가 이 브라우저에 쿠키로 심은 값(hex 32자). 토큰에는 그 sha256만 들어갑니다.
+function reading_sso_token(string $role, string $uid, string $sid, string $secret, ?int $now = null, ?string $bind = null): string
 {
     $secret = trim($secret);  // 복사하다 붙은 앞뒤 공백·줄바꿈 제거 (읽기 서버도 똑같이 지움)
     if (strlen($secret) < READING_MIN_SECRET_LEN) {
@@ -34,14 +36,20 @@ function reading_sso_token(string $role, string $uid, string $sid, string $secre
     if (!$ok || ($sid !== '' && preg_match(READING_ID4_RE, $sid) !== 1)) {
         throw new InvalidArgumentException('bad role, uid or sid for the reading token');
     }
+    if ($bind !== null && preg_match('/^[0-9a-f]{32}\z/', $bind) !== 1) {
+        throw new InvalidArgumentException('bad bind value for the reading token');
+    }
     $payload = [
-        'v' => 1,
+        'v' => $bind === null ? 1 : 2,
         'role' => $role,
         'uid' => $uid,
         'sid' => $sid,
         'exp' => ($now ?? time()) + READING_TOKEN_TTL,
         'n' => bin2hex(random_bytes(16)),  // 한 번만 쓰는 값(재사용 방지)
     ];
+    if ($bind !== null) {
+        $payload['b'] = hash('sha256', $bind);
+    }
     $b64 = reading_b64url(json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
     return $b64 . '.' . hash_hmac('sha256', $b64, $secret);
 }
