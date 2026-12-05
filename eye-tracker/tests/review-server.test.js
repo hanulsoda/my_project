@@ -300,3 +300,48 @@ test('upload key: the same reading sent again is stored once and answered with t
     assert.match((await res.json()).error, /uploadId/);
   }
 });
+
+// ① left open on 2026-12-04: the owner's own change to the consent date or the student link left no trace.
+test('a consent date or a student link changed by anyone is in the audit log', async (t) => {
+  const srv = await startTestServer();
+  t.after(srv.close);
+  const teacher = await srv.ssoAs('teacher', '2', '0457');
+  const made = await call(srv, 'POST', '/api/children', teacher, { code: 'A1', initials: 'KJ', gradeBand: 'elementary', consentDate: '2026-03-01' });
+  assert.equal(made.status, 201);
+  const { id } = await made.json();
+  const me = srv.db.prepare("SELECT id FROM users WHERE external_id = 'teacher:2'").get().id;
+  const patch = async (body) => assert.equal((await call(srv, 'PATCH', `/api/children/${id}`, teacher, body)).status, 200, JSON.stringify(body));
+  const rows = (action) => srv.db.prepare('SELECT actor_user_id, target, detail FROM audit_log WHERE action = ? ORDER BY id').all(action).map((r) => ({ ...r }));
+
+  await patch({ note: 'x' });
+  await patch({ consentDate: '2026-03-01' }); // the same date again: nothing changed
+  assert.deepEqual(rows('child.consent'), []);
+  await patch({ consentDate: '2026-04-02' });
+  await patch({ consentDate: null });
+  await patch({ consentDate: '2026-05-06' });
+  assert.deepEqual(rows('child.consent'), [
+    { actor_user_id: me, target: `child:${id}`, detail: 'from=2026-03-01 to=2026-04-02' },
+    { actor_user_id: me, target: `child:${id}`, detail: 'from=2026-04-02 to=none' },
+    { actor_user_id: me, target: `child:${id}`, detail: 'from=none to=2026-05-06' },
+  ]);
+
+  // The link: what happened, never the student number itself.
+  await patch({ externalStudentId: null }); // was not linked: nothing changed
+  assert.deepEqual(rows('child.link'), []);
+  await patch({ externalStudentId: '0457' });
+  await patch({ externalStudentId: '0457' });
+  await patch({ externalStudentId: null });
+  assert.deepEqual(rows('child.link'), [
+    { actor_user_id: me, target: `child:${id}`, detail: 'set' },
+    { actor_user_id: me, target: `child:${id}`, detail: 'cleared' },
+  ]);
+  const director = await srv.ssoAs('director', 'admin');
+  assert.equal((await call(srv, 'PATCH', `/api/children/${id}`, director, { externalStudentId: '0457' })).status, 200);
+  assert.equal((await call(srv, 'PATCH', `/api/children/${id}`, director, { externalStudentId: '0999' })).status, 200);
+  assert.deepEqual(rows('child.link').slice(2).map((r) => r.detail), ['set', 'changed']);
+  assert.ok(!srv.db.prepare("SELECT 1 FROM audit_log WHERE detail LIKE '%0457%' OR detail LIKE '%0999%'").get());
+
+  const { ACTION_LABEL } = require('../public/js/teacher-view.js');
+  assert.equal(ACTION_LABEL['child.consent'], '보호자 동의일 바꿈');
+  assert.equal(ACTION_LABEL['child.link'], '학생 연결 바꿈');
+});

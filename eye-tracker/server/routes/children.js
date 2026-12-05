@@ -311,6 +311,15 @@ function createChildrenRouter({ db, now }) {
     if (next.teacherId !== row.teacher_id) {
       audit(db, now, req.user.id, 'child.reassign', `child:${id}`, `from=user:${row.teacher_id} to=user:${next.teacherId}`);
     }
+    // Whoever changes them, the owner included: the consent date gates measuring, the link opens the
+    // child's page to a student account. The link's detail never holds the student number.
+    if (next.consentDate !== row.consent_date) {
+      audit(db, now, req.user.id, 'child.consent', `child:${id}`, `from=${row.consent_date || 'none'} to=${next.consentDate || 'none'}`);
+    }
+    if (next.externalStudentId !== row.external_student_id) {
+      const what = row.external_student_id === null ? 'set' : next.externalStudentId === null ? 'cleared' : 'changed';
+      audit(db, now, req.user.id, 'child.link', `child:${id}`, what);
+    }
     auditCrossWrite(db, now, req, row.teacher_id, 'child.update', `child:${id}`);
     res.json(toChild(q.byId.get(id), req));
   });

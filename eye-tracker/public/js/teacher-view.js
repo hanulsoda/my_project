@@ -215,6 +215,8 @@
     'teacher.enable': '계정 활성화',
     'child.delete': '아이 삭제',
     'child.reassign': '담당자 바꿈',
+    'child.consent': '보호자 동의일 바꿈',
+    'child.link': '학생 연결 바꿈',
     'director.cross_write': '원장이 다른 담당 아이를 수정',
     'share.create': '보고서 링크 만들기',
     'share.revoke': '보고서 링크 취소',

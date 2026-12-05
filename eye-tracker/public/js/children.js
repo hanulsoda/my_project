@@ -981,7 +981,7 @@
   // ---- director: activity log -------------------------------------------------------------
   const audit = { rows: [], page: 0 };
   const ACTION_TONE = {
-    'teacher.disable': 'warn', 'child.reassign': 'warn', 'director.cross_write': 'warn',
+    'teacher.disable': 'warn', 'child.reassign': 'warn', 'director.cross_write': 'warn', 'child.consent': 'warn', 'child.link': 'warn',
     'share.revoke': 'danger', 'child.delete': 'danger', 'invite.revoke': 'danger',
     'share.create': 'info', 'teacher.enable': 'info', 'invite.create': 'info',
   };
