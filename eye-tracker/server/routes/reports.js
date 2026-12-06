@@ -147,7 +147,8 @@ function createReportsRouters({ db, now }) {
     const aid = REPORT_AIDS.includes(r.aid) ? r.aid : 'none';
     const metrics = parentMetrics(JSON.parse(r.metrics_json));
     // A pace band sets the speed, so that figure is not the child's: it does not leave the server.
-    if (PACED_AIDS.includes(aid)) metrics.wpm = null;
+    // The reading time goes with it: words read / time would give the speed back.
+    if (PACED_AIDS.includes(aid)) { metrics.wpm = null; metrics.durationSec = null; }
     res.json({
       // Initials only: a field that holds a whole name must not reach the public page.
       child: { initials: [...r.initials].slice(0, 4).join('').trim(), gradeBand: r.grade_band },

@@ -275,7 +275,8 @@ function aidEffectFor(comparable, aided, order) {
 // The speed a pace band can start from: median wpm of the latest RECENT plain reference sessions on
 // the reference screen, when PACE_MIN_REF or more of them have a wpm; otherwise null.
 function paceBaseFor(comparable, refScreen) {
-  const wpms = finiteWpm(comparable.filter((s) => s.kind === 'reference').slice(-COACH.RECENT));
+  // One passage only: a child who moved up a band reads a harder reference passage, at another speed.
+  const wpms = finiteWpm(sameRefPassage(comparable).slice(-COACH.RECENT));
   const w = refScreen ? num(refScreen.w) : null;
   const h = refScreen ? num(refScreen.h) : null;
   return {
