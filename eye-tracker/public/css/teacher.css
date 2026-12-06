@@ -99,6 +99,10 @@
 .t-empty { padding: 40px 24px; text-align: center; color: var(--cd-ink-3); }
 .t-table-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 20px; }
 .t-pager { display: flex; gap: 8px; }
+.t-more { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 14px; }
+.t-more[hidden] { display: none; }
+.t-more .t-caption { margin: 0; flex: 1; }
+.t-more .cd-btn { white-space: nowrap; }
 
 /* Director tabs */
 .t-chip-row { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -395,6 +399,8 @@
   .t-table-foot { margin-top: 16px; }
   .t-pager { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
   .t-pager .cd-btn { min-height: 44px; }
+  .t-more { flex-direction: column; align-items: stretch; gap: 12px; }
+  .t-more .cd-btn { width: 100%; min-height: 44px; }
 
   /* 선생님 관리: account cards */
   #view-teachers .cd-table-wrap { overflow: visible; background: transparent; border: 0; border-radius: 0; box-shadow: none; }

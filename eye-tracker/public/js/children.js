@@ -20,7 +20,7 @@
   const SUB = {
     list: '아이가 글을 읽는 동안 눈이 어디를 따라가는지 기록해요. 선별 지표이며 진단이 아니에요.',
     teachers: '아이가 글을 읽는 동안 눈이 어디를 따라가는지 기록해요. 선별 지표이며 진단이 아니에요.',
-    audit: '최근 활동을 500건까지 보여요. 시각은 한국 표준시예요.',
+    audit: '최근 활동부터 보여요. 시각은 한국 표준시예요.',
     field: '화면 크기별로 측정이 어떻게 나왔는지 모아 보여요. 선별 지표이며 진단이 아니에요.',
   };
 
@@ -979,7 +979,8 @@
   }
 
   // ---- director: activity log -------------------------------------------------------------
-  const audit = { rows: [], page: 0 };
+  const AUDIT_BATCH = 500;
+  const audit = { rows: [], page: 0, more: 'none', loading: false }; // more: 'none' | 'maybe' | 'end' | 'error'
   const ACTION_TONE = {
     'teacher.disable': 'warn', 'child.reassign': 'warn', 'director.cross_write': 'warn', 'child.consent': 'warn', 'child.link': 'warn',
     'share.revoke': 'danger', 'child.delete': 'danger', 'invite.revoke': 'danger',
@@ -1016,6 +1017,7 @@
     $('audit-caption').textContent = `${pageCaption(pg, '건')} · 시각은 한국 표준시`;
     $('audit-prev').disabled = pg.page === 0;
     $('audit-next').disabled = pg.page >= pg.pages - 1;
+    renderAuditMore();
   }
 
   async function renderAudit() {
@@ -1023,6 +1025,13 @@
     try {
       [audit.rows] = await Promise.all([api.get('/api/admin/audit?limit=500'), loadTeachers()]);
     } catch (err) { return fail(err); }
+    audit.more = audit.rows.length >= AUDIT_BATCH ? 'maybe' : 'none';
+    fillAuditFilters();
+    audit.page = 0;
+    renderAuditRows();
+  }
+
+  function fillAuditFilters() {
     const keep = (id, opts) => {
       const sel = $(id); const was = sel.value;
       sel.replaceChildren(h('option', { value: '' }, '전체'), ...opts.map(([v, t]) => h('option', { value: v }, t)));
@@ -1031,7 +1040,30 @@
     keep('f-actor', teachers.map((t) => [String(t.id), accountLabel(t)]));
     const actions = [...new Set([...Object.keys(ACTION_LABEL), ...audit.rows.map((r) => r.action)])];
     keep('f-action', actions.map((a) => [a, actionLabel(a)]));
-    audit.page = 0;
+  }
+
+  // "더 오래된 기록": shown only once a whole batch came back (so older rows may exist).
+  function renderAuditMore() {
+    $('audit-more').hidden = audit.more === 'none';
+    $('audit-more-text').textContent = audit.more === 'end' ? '가장 오래된 기록까지 모두 불러왔어요.'
+      : audit.more === 'error' ? '더 오래된 기록을 불러오지 못했어요. 잠시 뒤에 다시 눌러 주세요.'
+        : `최근 ${audit.rows.length}건까지 불러왔어요. 더 오래된 기록이 있을 수 있어요.`;
+    const btn = $('audit-more-btn');
+    btn.hidden = audit.more === 'end';
+    btn.disabled = audit.loading;
+    btn.textContent = audit.loading ? '불러오는 중이에요' : audit.more === 'error' ? '다시 불러오기' : '더 오래된 기록 불러오기';
+  }
+
+  async function loadMoreAudit() {
+    audit.loading = true;
+    renderAuditMore();
+    try {
+      const rows = await api.get(`/api/admin/audit?limit=${AUDIT_BATCH}&before=${audit.rows[audit.rows.length - 1].id}`);
+      audit.rows.push(...rows);
+      audit.more = rows.length < AUDIT_BATCH ? 'end' : 'maybe';
+    } catch { audit.more = 'error'; }
+    audit.loading = false;
+    fillAuditFilters();
     renderAuditRows();
   }
 
@@ -1216,6 +1248,7 @@
 
   $('audit-prev').addEventListener('click', () => { audit.page -= 1; renderAuditRows(); });
   $('audit-next').addEventListener('click', () => { audit.page += 1; renderAuditRows(); });
+  $('audit-more-btn').addEventListener('click', loadMoreAudit);
 
   // Legacy invites (ALLOW_PASSWORD_LOGIN=1 only).
   $('invite-form').addEventListener('submit', async (ev) => {

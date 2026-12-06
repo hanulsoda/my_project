@@ -306,6 +306,14 @@
         "28:252"
       ],
       "order": "Figma frames redrawn first (2026-12-03: the real zig-zag path, the note only at the start), then the three seconds in calibrate.js"
+    },
+    {
+      "name": "원장 — 활동 기록: 더 오래된 기록 불러오기 줄 (1440 · 390, 네 가지 상태)",
+      "code": "public/children.html#audit-more",
+      "figma": [
+        "163:1815"
+      ],
+      "order": "Figma frame first (2026-12-06), then the code. The page subtitle sentence was changed in Figma (52:978, 71:1714) and code the same day."
     }
   ],
   "gaps": []
