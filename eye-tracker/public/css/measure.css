@@ -143,3 +143,12 @@
   .measure-page main.measure { padding: 16px 14px 48px; }
   .measure-head { padding: 16px 14px 0; }
 }
+
+/* 고대비(강제 색): the browser removes background colours, gradients and shadows, so the shapes that are
+   drawn only with them are redrawn here in system colours. */
+@media (forced-colors: active) {
+  .target.done, .lg-done, .verdict .verdict-shape { forced-color-adjust: none; background: CanvasText; }
+  .target.current { forced-color-adjust: none; border-color: Highlight; background: radial-gradient(circle, Highlight 0 18px, transparent 19px); }
+  .step-bar { border: 1px solid CanvasText; }
+  .step-bar-fill, .lg-current { forced-color-adjust: none; background: Highlight; }
+}

@@ -9,10 +9,9 @@
     api, h, copyText, sessionSummary, GRADE_LABEL, icon, siteHeader,
     sessionState, sessionStats, latestSummary, groupChips, filterChildren, paginate, pageCaption,
     shareStatus, maskToken, accountLabel, ROLE_LABEL, actionLabel, ACTION_LABEL, filterAudit, fmtKst,
-    summaryTiles, lastMeasuredAt, fmtWeekStart, agoLabel, isStale, trendPlot, auditFilterSummary, trendSize, PHONE_MAX_W, screenSize,
+    summaryTiles, fmtWeekStart, agoLabel, isStale, trendPlot, auditFilterSummary, trendSize, PHONE_MAX_W, screenSize,
     calibrationSummary, CALIB, coachView, withAid, fieldView, ISSUE_TEXT, issueText, buildObservationControl, canObserve,
   } = window.ReadingApp;
-  const { createSessionsStore, trackLastMeasured } = window.ReadingApp.sessionsStore;
   const $ = (id) => document.getElementById(id);
   const KIND_LABEL = { reference: '기준 지문', new: '새 지문' };
   const PAGE_SIZE = 20;
@@ -21,17 +20,12 @@
   const SUB = {
     list: '아이가 글을 읽는 동안 눈이 어디를 따라가는지 기록해요. 선별 지표이며 진단이 아니에요.',
     teachers: '아이가 글을 읽는 동안 눈이 어디를 따라가는지 기록해요. 선별 지표이며 진단이 아니에요.',
-    audit: '최근 활동을 500건까지 보여요. 시각은 한국 표준시예요.',
+    audit: '최근 활동부터 보여요. 시각은 한국 표준시예요.',
     field: '화면 크기별로 측정이 어떻게 나왔는지 모아 보여요. 선별 지표이며 진단이 아니에요.',
   };
 
   let me = null;
   let children = [];
-  // child id -> Promise<sessions>, for "최근 측정" and the tiles: 6 requests at a time, kept (failures
-  // too) until that child is edited or the page loads again (sessions-store.js).
-  const sessionLists = createSessionsStore((childId) => api.get(`/api/children/${childId}/sessions`));
-  // The current load's newest startedAt per child (null = none) and whether any list failed.
-  let last = { by: new Map(), failed: false };
   const list = { query: '', group: null, missingOnly: false, staleOnly: false, page: 0 };
   // ?student=0123: opened from the academy's student page ("측정" button). Shows that student's
   // child, or the form to register them. A teacher may register only the student number its
@@ -68,6 +62,9 @@
   // Resolves true only for the confirming button.
   function confirmDialog({ title, body, ok, items, warn }) {
     const dlg = $('confirm');
+    // One question at a time: a second call would rewrite the open dialog and add its own listeners
+    // to the same buttons, so one press would answer both (two children deleted by one 삭제).
+    if (dlg.open) return Promise.resolve(false);
     const opener = document.activeElement;
     $('confirm-title').textContent = title;
     $('confirm-body').textContent = body;
@@ -101,8 +98,6 @@
   const stateTag = (state) => (state === 'reliable' ? tag('ok', '신뢰') : state === 'legacy' ? null : tag('warn', '참고용'));
   const btn = (cls, text, attrs = {}) => h('button', { type: 'button', class: `cd-btn ${cls}`.trim(), ...attrs }, text);
 
-  const getSessions = (childId) => sessionLists.get(childId);
-
   // Copy button: clipboard if allowed, otherwise select the field so Ctrl+C works.
   function copyLink(url, input) {
     return copyText(url).then((ok) => {
@@ -113,33 +108,24 @@
   }
 
   // ---- child list: summary tiles ----------------------------------------------------------
-  // The list API has no measurement dates, so every child's session list is read once per load
-  // (the same requests the "최근 측정" column needs) and the tiles are counted here.
-  // Each load gets its own result object, and only the current load writes to it or re-renders.
-  function loadLastMeasured() {
-    const token = loadToken;
-    const isCurrent = () => token === loadToken;
-    last = trackLastMeasured(children.map((c) => c.id), getSessions, lastMeasuredAt, isCurrent);
-    return last.done.then(() => { if (isCurrent() && !$('view-list').hidden) renderList(); });
-  }
-
+  // Each child of the list comes with its newest measurement (child.latest), so the tiles and the
+  // "최근 측정" cells are drawn from the one list request.
   // short/capShort: the wording phones show (640px and narrower), so a 2x2 tile stays two lines.
   const twoWay = (long, short) => (short && short !== long
     ? [h('span', { class: 't-long' }, long), h('span', { class: 't-short' }, short)] : [long]);
   function tile({ label, short, value, caption, capShort, warn, link }) {
-    const n = value === null ? (last.failed ? '—' : '…') : value;
     return h('div', { class: warn ? 't-tile is-warn' : 't-tile' },
       h('p', { class: 't-tile-label' }, warn ? icon('warn', 14) : null, ...twoWay(label, short)),
-      h('p', { class: 't-tile-value' }, h('b', {}, n), h('span', {}, '명')),
+      h('p', { class: 't-tile-value' }, h('b', {}, value), h('span', {}, '명')),
       h('p', { class: 't-tile-cap' }, ...twoWay(caption, capShort)),
       link || null);
   }
 
   function renderTiles() {
-    const t = summaryTiles(children, last.by, Date.now());
+    const t = summaryTiles(children, Date.now());
     const groupsText = t.groups ? `그룹 ${t.groups}개${t.noGroup ? ` · 그룹 없음 ${t.noGroup}명` : ''}` : '그룹 없음';
     const needN = t.needConsent.length;
-    const staleN = t.stale === null ? null : t.stale.length;
+    const staleN = t.stale.length;
     const seeLink = (n, on, onClick) => {
       const b = h('button', { type: 'button', class: 't-tile-link', 'aria-pressed': on ? 'true' : 'false' },
         on ? '모두 보기' : n === 1 ? '이 아이만 보기' : '이 아이들만 보기');
@@ -159,8 +145,8 @@
       }),
       tile({
         label: '오래 측정 안 한 아이', short: '오래 측정 안 함', value: staleN, warn: Boolean(staleN),
-        caption: last.failed ? '측정 기록을 다 불러오지 못했어요' : '30일 넘게 측정이 없거나 아직 측정 전',
-        capShort: last.failed ? '기록을 다 불러오지 못했어요' : '30일 넘게 측정 없음',
+        caption: '30일 넘게 측정이 없거나 아직 측정 전',
+        capShort: '30일 넘게 측정 없음',
         link: staleN ? seeLink(staleN, list.staleOnly, () => { list.staleOnly = !list.staleOnly; list.page = 0; renderList(); }) : null,
       }));
     return t;
@@ -172,19 +158,16 @@
       cell.replaceChildren(h('span', { class: 't-warn-text' }, '동의일을 적으면 측정할 수 있어요'));
       return;
     }
-    cell.replaceChildren(h('span', { class: 'skeleton-line w60', 'aria-label': '불러오는 중' }));
-    getSessions(child.id).then((sessions) => {
-      const now = Date.now();
-      const sum = latestSummary(sessions);
-      if (!sum) {
-        return cell.replaceChildren(h('div', { class: 't-recent-line' }, h('span', { class: 'cd-muted-2' }, '아직 측정 전이에요')),
-          h('div', { class: 't-recent-line' }, tag('warn', '오래됨')));
-      }
-      const old = isStale(sum.startedAt, now);
-      cell.replaceChildren(
-        h('div', { class: 't-recent-line' }, h('span', { class: 't-recent-date' }, fmtKst(sum.startedAt, false)), h('span', { class: 't-ago' }, agoLabel(sum.startedAt, now))),
-        h('div', { class: 't-recent-line' }, old ? tag('warn', '오래됨') : stateTag(sum.state), keyFirst(sum.text)));
-    }, () => cell.replaceChildren(h('span', { class: 'cd-muted-2' }, '불러오지 못했어요')));
+    const now = Date.now();
+    const sum = latestSummary(child.latest && [child.latest]);
+    if (!sum) {
+      return cell.replaceChildren(h('div', { class: 't-recent-line' }, h('span', { class: 'cd-muted-2' }, '아직 측정 전이에요')),
+        h('div', { class: 't-recent-line' }, tag('warn', '오래됨')));
+    }
+    const old = isStale(sum.startedAt, now);
+    cell.replaceChildren(
+      h('div', { class: 't-recent-line' }, h('span', { class: 't-recent-date' }, fmtKst(sum.startedAt, false)), h('span', { class: 't-ago' }, agoLabel(sum.startedAt, now))),
+      h('div', { class: 't-recent-line' }, old ? tag('warn', '오래됨') : stateTag(sum.state), keyFirst(sum.text)));
   }
 
   // "분당 86어절 · 14/14줄 · …": the first part is the key number (bold on the phone cards).
@@ -221,7 +204,7 @@
 
   async function deleteChild(child) {
     let count = null;
-    try { count = (await getSessions(child.id)).length; } catch { /* the warning below still applies */ }
+    try { count = (await api.get(`/api/children/${child.id}/sessions`)).length; } catch { /* the warning below still applies */ }
     const what = count === null ? '모든 측정 기록과' : `측정 기록 ${count}건과`;
     const ok = await confirmDialog({
       title: `${child.code} 아이를 삭제할까요?`,
@@ -236,7 +219,7 @@
       await api.del(`/api/children/${child.id}`);
       toast(`${child.code}을(를) 삭제했어요`);
       if (location.hash.startsWith('#child/')) location.hash = '';
-      await load({ invalidate: child.id });
+      await load();
     } catch (err) { fail(err); }
   }
 
@@ -275,7 +258,6 @@
 
     const t = renderTiles();
     renderChips();
-    if (list.staleOnly && t.stale === null) list.staleOnly = false;
     const onlyIds = list.staleOnly ? new Set(t.stale) : null;
     $('stale-note').hidden = !list.staleOnly;
     if (list.staleOnly) $('stale-note-text').textContent = `오래 측정 안 한 아이 ${t.stale.length}명만 보고 있어요.`;
@@ -306,16 +288,9 @@
     show('list');
   }
 
-  // load(): reads the child list again and keeps the session lists already fetched (an added
-  // child is fetched on its own). { invalidate: id }: that one child's sessions are read again.
-  // { refresh: true }: every list again, failed ones included (only the page load does this).
-  let loadToken = 0;
-  async function load({ refresh = false, invalidate = null } = {}) {
-    if (refresh) sessionLists.clear();
-    if (invalidate !== null) sessionLists.invalidate(invalidate);
-    loadToken += 1;
+  // load(): reads the child list again (each child with its newest measurement).
+  async function load() {
     try { children = await api.get('/api/children'); } catch (err) { return fail(err); }
-    loadLastMeasured();
     route();
   }
 
@@ -340,7 +315,7 @@
     try {
       await api.patch(`/api/children/${child.id}`, body);
       if (okText) toast(okText);
-      await load({ invalidate: child.id });
+      await load();
       return true;
     } catch (err) { fail(err); return false; }
   }
@@ -1004,9 +979,10 @@
   }
 
   // ---- director: activity log -------------------------------------------------------------
-  const audit = { rows: [], page: 0 };
+  const AUDIT_BATCH = 500;
+  const audit = { rows: [], page: 0, more: 'none', loading: false }; // more: 'none' | 'maybe' | 'end' | 'error'
   const ACTION_TONE = {
-    'teacher.disable': 'warn', 'child.reassign': 'warn', 'director.cross_write': 'warn',
+    'teacher.disable': 'warn', 'child.reassign': 'warn', 'director.cross_write': 'warn', 'child.consent': 'warn', 'child.link': 'warn',
     'share.revoke': 'danger', 'child.delete': 'danger', 'invite.revoke': 'danger',
     'share.create': 'info', 'teacher.enable': 'info', 'invite.create': 'info',
   };
@@ -1041,6 +1017,7 @@
     $('audit-caption').textContent = `${pageCaption(pg, '건')} · 시각은 한국 표준시`;
     $('audit-prev').disabled = pg.page === 0;
     $('audit-next').disabled = pg.page >= pg.pages - 1;
+    renderAuditMore();
   }
 
   async function renderAudit() {
@@ -1048,6 +1025,13 @@
     try {
       [audit.rows] = await Promise.all([api.get('/api/admin/audit?limit=500'), loadTeachers()]);
     } catch (err) { return fail(err); }
+    audit.more = audit.rows.length >= AUDIT_BATCH ? 'maybe' : 'none';
+    fillAuditFilters();
+    audit.page = 0;
+    renderAuditRows();
+  }
+
+  function fillAuditFilters() {
     const keep = (id, opts) => {
       const sel = $(id); const was = sel.value;
       sel.replaceChildren(h('option', { value: '' }, '전체'), ...opts.map(([v, t]) => h('option', { value: v }, t)));
@@ -1056,7 +1040,30 @@
     keep('f-actor', teachers.map((t) => [String(t.id), accountLabel(t)]));
     const actions = [...new Set([...Object.keys(ACTION_LABEL), ...audit.rows.map((r) => r.action)])];
     keep('f-action', actions.map((a) => [a, actionLabel(a)]));
-    audit.page = 0;
+  }
+
+  // "더 오래된 기록": shown only once a whole batch came back (so older rows may exist).
+  function renderAuditMore() {
+    $('audit-more').hidden = audit.more === 'none';
+    $('audit-more-text').textContent = audit.more === 'end' ? '가장 오래된 기록까지 모두 불러왔어요.'
+      : audit.more === 'error' ? '더 오래된 기록을 불러오지 못했어요. 잠시 뒤에 다시 눌러 주세요.'
+        : `최근 ${audit.rows.length}건까지 불러왔어요. 더 오래된 기록이 있을 수 있어요.`;
+    const btn = $('audit-more-btn');
+    btn.hidden = audit.more === 'end';
+    btn.disabled = audit.loading;
+    btn.textContent = audit.loading ? '불러오는 중이에요' : audit.more === 'error' ? '다시 불러오기' : '더 오래된 기록 불러오기';
+  }
+
+  async function loadMoreAudit() {
+    audit.loading = true;
+    renderAuditMore();
+    try {
+      const rows = await api.get(`/api/admin/audit?limit=${AUDIT_BATCH}&before=${audit.rows[audit.rows.length - 1].id}`);
+      audit.rows.push(...rows);
+      audit.more = rows.length < AUDIT_BATCH ? 'end' : 'maybe';
+    } catch { audit.more = 'error'; }
+    audit.loading = false;
+    fillAuditFilters();
     renderAuditRows();
   }
 
@@ -1241,6 +1248,7 @@
 
   $('audit-prev').addEventListener('click', () => { audit.page -= 1; renderAuditRows(); });
   $('audit-next').addEventListener('click', () => { audit.page += 1; renderAuditRows(); });
+  $('audit-more-btn').addEventListener('click', loadMoreAudit);
 
   // Legacy invites (ALLOW_PASSWORD_LOGIN=1 only).
   $('invite-form').addEventListener('submit', async (ev) => {
@@ -1302,6 +1310,6 @@
     for (const a of document.querySelectorAll('.dh-ph-tabs .tab[data-view="teachers"], .dh-ph-tabs .tab[data-view="audit"], .dh-ph-tabs .tab[data-view="field"]')) a.hidden = me.role !== 'admin';
     // Invites are a legacy password flow (ALLOW_PASSWORD_LOGIN=1 only).
     $('admin-card').hidden = !(me.role === 'admin' && me.passwordLogin);
-    await load({ refresh: true });
+    await load();
   })();
 })();

@@ -39,6 +39,30 @@
   </div>
 </section>
 
+<section id="s-camera" class="screen" data-kind="denied" hidden>
+  <div class="problem-card">
+    <div class="icon-circle" aria-hidden="true">
+      <svg class="ic-denied" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.33 3.33l33.34 33.34"/><path d="M11.67 11.67h-5A3.33 3.33 0 0 0 3.33 15v15a3.33 3.33 0 0 0 3.34 3.33H30M36 31c.42-.53.67-1.2.67-1.92V15a3.33 3.33 0 0 0-3.34-3.33h-5l-4.16-5h-8.34l-1.66 2"/></svg>
+      <svg class="ic-missing" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18.33" cy="18.33" r="11.67"/><path d="M33.33 33.33l-6.66-6.66"/></svg>
+      <svg class="ic-busy" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="6.67" width="21.67" height="16.67" rx="3.33"/><rect x="13.33" y="16.67" width="21.67" height="16.67" rx="3.33"/></svg>
+      <svg class="ic-failed" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M33.33 20a13.33 13.33 0 1 1-3.9-9.43"/><path d="M33.33 6.67V15H25"/></svg>
+    </div>
+    <h1 id="camera-title" class="heading"></h1>
+    <p id="camera-text" class="lead"></p>
+    <div class="camera-steps">
+      <p class="steps-title">허용하는 방법</p>
+      <ol>
+        <li>주소창 왼쪽의 카메라 또는 자물쇠 아이콘을 눌러요.</li>
+        <li>카메라를 ‘허용’으로 바꿔요.</li>
+        <li>아래 ‘다시 시도’를 눌러요.</li>
+      </ol>
+      <p class="steps-hint">iPad는 설정 › Safari › 카메라 › 허용</p>
+    </div>
+    <p class="camera-code"><span id="camera-code"></span><span>계속 같으면 이 코드를 관리자에게 알려 주세요.</span></p>
+    <button id="camera-action" type="button" class="xl"></button>
+  </div>
+</section>
+
 <section id="s-setup" class="screen" hidden>
   <div class="setup-head">
     <h1>읽기 측정 준비</h1>
@@ -162,7 +186,7 @@
 <section id="s-sending" class="screen" role="status" hidden>
   <div class="spinner" aria-hidden="true"></div>
   <h1 class="heading">기록을 저장하는 중…</h1>
-  <p class="lead">잠깐만 기다려 주세요.</p>
+  <p class="lead">카메라는 이미 꺼졌어요. 잠깐만 기다려 주세요.</p>
 </section>
 
 <section id="s-fail" class="screen" hidden>
@@ -174,6 +198,15 @@
   <p id="fail-text"></p>
   <button id="retry" type="button" class="xl">다시 저장</button>
   <p class="muted">계속 안 되면 선생님께 이 화면을 보여 주세요.</p>
+</section>
+
+<section id="s-limit" class="screen" hidden>
+  <div class="icon-circle warning" aria-hidden="true">
+    <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M14 36h20a8 8 0 0 0 1-15.9A11 11 0 0 0 13.6 22 7 7 0 0 0 14 36z"/></svg>
+  </div>
+  <h1 class="heading">오늘은 더 저장할 수 없어요</h1>
+  <p class="lead">오늘 저장할 수 있는 횟수를 모두 썼어요. 방금 읽은 기록은 저장되지 않았어요.</p>
+  <p class="muted">선생님께 이 화면을 보여 주세요.</p>
 </section>
 
 <section id="s-finish" class="screen" hidden>

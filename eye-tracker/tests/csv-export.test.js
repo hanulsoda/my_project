@@ -130,7 +130,8 @@ test('GET /api/children/export.csv', async (t) => {
     const res = await get(cookieA);
     assert.equal(res.status, 200);
     assert.match(res.headers.get('content-type'), /^text\/csv; charset=utf-8$/i);
-    assert.equal(res.headers.get('content-disposition'), 'attachment; filename="children-20261128.csv"');
+    // 2026-11-28 15:00 UTC is already the 29th in Korea: the file is named by the Korean date.
+    assert.equal(res.headers.get('content-disposition'), 'attachment; filename="children-20261129.csv"');
     assert.equal(res.headers.get('cache-control'), 'no-store');
     await res.arrayBuffer();
   });

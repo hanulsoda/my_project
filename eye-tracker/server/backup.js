@@ -23,6 +23,8 @@ async function makeDownloadCopy(db, tmpRoot = os.tmpdir()) {
       copy.pragma('journal_mode = DELETE'); // one self-contained file, no -wal beside it
       copy.pragma('secure_delete = ON'); // the removed rows are overwritten, not just unlinked
       for (const table of STRIPPED_TABLES) copy.prepare(`DELETE FROM ${table}`).run();
+      // A password hash can be cracked offline: the copy keeps accounts, not what signs them in.
+      copy.prepare("UPDATE users SET pw_hash = '!removed'").run();
       const check = copy.pragma('integrity_check', { simple: true });
       if (check !== 'ok') throw new Error(`backup copy failed the integrity check: ${check}`);
     } finally {

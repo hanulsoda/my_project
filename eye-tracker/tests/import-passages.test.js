@@ -162,6 +162,22 @@ test('parseArgs: defaults, options and errors', () => {
   assert.throws(() => imp.parseArgs(['x.json', '--bogus']), /unknown option/);
 });
 
+test('main: an export with nothing usable in it stops, and the pool on disk is kept', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'import-passages-'));
+  try {
+    const out = path.join(dir, 'passages.local.json');
+    fs.writeFileSync(out, 'KEEP');
+    // The export of another table: rows, but no passage text in them.
+    const wrong = path.join(dir, 'wrong.json');
+    fs.writeFileSync(wrong, JSON.stringify({ table: 'neasin_units', count: 2, items: [{ id: 1, unit_name: 'a' }, { id: 2, unit_name: 'b' }] }));
+    const base = path.join(__dirname, '..', 'data', 'passages.json');
+    assert.throws(() => imp.main([wrong, '--base', base, '--out', out], { log: () => {} }), /no passage/);
+    assert.equal(fs.readFileSync(out, 'utf8'), 'KEEP');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('main: writes the pool next to the untouched band lists and prints the summary', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'import-passages-'));
   try {

@@ -90,7 +90,7 @@ test('read.js: the fill plan is made under the geometry guard, shown in its own 
   assert.match(fn('showFillText'), /setFillStyle\(true, p\.column\)/);
   assert.doesNotMatch(src, /\bplanFill\(/, 'read.js plans through planReading only');
   // the upload: the same four fields as before; the plan's debug stays in the page
-  assert.match(fn('onDone'), /payload = \{ passageId: passage\.id, screen, words, samples, aid \};/);
+  assert.match(fn('onDone'), /payload = \{ passageId: passage\.id, screen, words, samples, aid, uploadId: crypto\.randomUUID\(\) \};/);
   assert.doesNotMatch(fn('onDone'), /fillDebug|debug/);
   assert.match(fn('planText'), /window\.ReadingApp\[[^\]]+'fillDebug'/);
 });

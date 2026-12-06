@@ -8,9 +8,16 @@
     }
   }
 
-  // opts.noRedirect: a 401 is an ordinary error (used by the login form itself).
+  // opts.noRedirect: a 401 is an ordinary error (used by the login form itself, and by the upload,
+  // which must not lose the reading it holds). opts.timeoutMs: give up after that long.
   async function request(method, path, body, opts = {}) {
     const init = { method, headers: {} };
+    let timer = null;
+    if (opts.timeoutMs) {
+      const ctl = new AbortController();
+      init.signal = ctl.signal;
+      timer = setTimeout(() => ctl.abort(), opts.timeoutMs);
+    }
     if (body !== undefined) {
       init.headers['content-type'] = 'application/json';
       init.body = JSON.stringify(body);
@@ -20,6 +27,8 @@
       res = await fetch(path, init);
     } catch {
       throw new ApiError(0, '서버에 연결할 수 없어요.');
+    } finally {
+      clearTimeout(timer);
     }
     if (res.status === 401 && !opts.noRedirect) {
       location.href = '/index.html';

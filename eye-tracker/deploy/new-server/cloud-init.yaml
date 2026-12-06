@@ -63,7 +63,7 @@ write_files:
       # do NOT start the web stack if it never points here.
       ok=""
       for i in $(seq 1 720); do
-        got="$(dig +short "$HOST" A @1.1.1.1 | tail -1)"
+        got="$(dig +short "$HOST" A @1.1.1.1 | tail -1 || true)"
         if [ "$got" = "$MYIP" ]; then ok=1; break; fi
         echo "[$i] waiting for DNS $HOST -> $MYIP (now: ${got:-none})"
         sleep 20

@@ -27,6 +27,7 @@ const LINE_RELIABLE_MIN = 0.5;
 const MIN_FIXATIONS = 2; // fewer than this: nothing to analyse
 const RETURN_SWEEP_FRACTION = 0.35; // a leftward jump wider than this share of the text width starts a new pass
 const GAP_SPLIT_MS = 1000; // no gaze for this long: new pass and new offset segment (child looked away / sat back)
+const REF_WINDOW = 60; // passes are a line long (about 8-20 fixations): the window never changes an ordinary pass
 const JUMP_SPLIT_PITCH = 2.5; // two fixations in a row this far (in pitches) from the pass: new pass
 const MAIN_PASS_FIXATIONS = 3; // passes with fewer fixations do not take part in the offset fit
 const TAIL_IGNORE_MS = 500; // a pass opening a new line this close to the end is the gaze going to the "done" button
@@ -215,7 +216,9 @@ function splitPasses(fixations, layout, t0) {
     const prev = fixations[k - 1];
     if (f.tStart - prev.tEnd >= GAP_SPLIT_MS) { segment++; return open(k); }
     if (layout.width > 0 && prev.x - f.x > sweep) return open(k);
-    const ref = median(cur.fix.map((j) => fixations[j].y));
+    // height of the pass so far: its last REF_WINDOW fixations (the whole pass for any ordinary one;
+    // a pass of tens of thousands of fixations would make this quadratic)
+    const ref = median(cur.fix.slice(-REF_WINDOW).map((j) => fixations[j].y));
     const next = fixations[k + 1];
     if (Math.abs(f.y - ref) > jump && next && next.tStart - f.tEnd < GAP_SPLIT_MS
         && Math.abs(next.y - ref) > jump && Math.abs(next.y - f.y) <= jump) return open(k);
@@ -813,6 +816,9 @@ function computeOnePage(samples, words, screen, opts = {}) {
 
   const t0 = fixations[0].tStart;
   const passes = splitPasses(fixations, layout, t0);
+  const work = opts.work || { left: WORK_BUDGET };
+  if (passes.length * L > work.left) return withDebug(emptyLineMetrics(L), opts);
+  work.left -= passes.length * L;
   let main = passes.filter((q) => q.n >= MAIN_PASS_FIXATIONS);
   if (main.length === 0) main = passes;
 
@@ -906,10 +912,12 @@ function computeOnePage(samples, words, screen, opts = {}) {
     let tLast = -Infinity;
     let maxX = -Infinity;
     let fixOnHi = 0;
+    const readFix = [];
     for (const q of counted) {
       for (const k of q.fix) {
         if (fixLine[k] === null) continue;
         const f = fixations[k];
+        readFix.push(f);
         tFirst = Math.min(tFirst, f.tStart);
         tLast = Math.max(tLast, f.tEnd);
         metrics.lineDwellMs[fixLine[k]] += f.tEnd - f.tStart;
@@ -931,7 +939,7 @@ function computeOnePage(samples, words, screen, opts = {}) {
     const shortLine = hiXs.length <= 0.5 * typicalWords;
     const lastLineRead = extent >= 0.7 * hiXs.length || fixOnHi >= MAIN_PASS_FIXATIONS || (shortLine && fixOnHi >= 1);
     metrics.completed = hi === L - 1 && progressed && lastLineRead;
-    metrics.durationSec = isNum(tFirst) && isNum(tLast) ? finite((tLast - tFirst) / 1000) : 0;
+    metrics.durationSec = isNum(tFirst) && isNum(tLast) ? finite(Math.max(0, tLast - tFirst - pausedMsOf(readFix)) / 1000) : 0;
     metrics.wpm = metrics.durationSec > 0 ? finite((metrics.wordsRead / metrics.durationSec) * 60) : 0;
     metrics.lineDwellMs = metrics.lineDwellMs.map(finite);
     metrics.longDwellLines = longDwell(metrics.lineDwellMs, layout);
@@ -979,7 +987,26 @@ function withDebug(metrics, opts, extra) {
 // valid page belong to page 0; a session whose words are all on page 0 takes the single-page
 // path unchanged.
 const MAX_PAGE = 50;
+// Analysis work for one upload, counted as passes x lines summed over its pages. The decoding cost
+// grows with that product, and it runs on the server's only thread: a schema-valid upload of
+// 2000 one-word lines and thousands of tiny passes held every other request for about 15 seconds.
+// A long real reading stays under about 30,000 (10 pages x 25 lines x 125 passes); past the budget
+// a page is not analysed and comes back as "no data".
+const WORK_BUDGET = 200000;
 const pageOf = (o) => (o && Number.isInteger(o.page) && o.page >= 0 && o.page <= MAX_PAGE ? o.page : 0);
+
+// Time inside the counted fixations' span in which the gaze left the text for GAP_SPLIT_MS or more
+// (a glance at the parent, a sneeze): a break, not reading time. `fixs`: the counted fixations.
+function pausedMsOf(fixs) {
+  const sorted = [...fixs].sort((a, b) => a.tStart - b.tStart);
+  let paused = 0;
+  let end = -Infinity;
+  for (const f of sorted) {
+    if (end > -Infinity && f.tStart - end >= GAP_SPLIT_MS) paused += f.tStart - end;
+    end = Math.max(end, f.tEnd);
+  }
+  return paused;
+}
 
 function computeLineMetrics(samples, words, screen, opts = {}) {
   const pages = new Map();
@@ -997,7 +1024,7 @@ function computeLineMetrics(samples, words, screen, opts = {}) {
       if (pg) pg.samples.push(s);
     }
   }
-  return combinePages([...pages.entries()].sort((a, b) => a[0] - b[0]).map((e) => e[1]), words, screen, opts);
+  return combinePages([...pages.entries()].sort((a, b) => a[0] - b[0]).map((e) => e[1]), words, screen, { ...opts, work: { left: WORK_BUDGET } });
 }
 
 function combinePages(pages, words, screen, opts) {
@@ -1014,15 +1041,17 @@ function combinePages(pages, words, screen, opts) {
     // first/last fixation that counts as reading (same rule as the single-page durationSec)
     let tFirst = Infinity;
     let tLast = -Infinity;
+    const readFix = [];
     for (const f of m.debug.fixations) {
       if (f.line === null || f.pass === undefined || !m.debug.passes[f.pass].counted) continue;
+      readFix.push(f);
       tFirst = Math.min(tFirst, f.tStart);
       tLast = Math.max(tLast, f.tEnd);
     }
     if (!(opts && opts.debug)) delete m.debug;
     const pageIds = [...new Set(pg.words.filter((w) => w && isNum(w.line) && [w.x, w.y, w.w, w.h].every(sane)).map((w) => w.line))]
       .sort((a, b) => a - b);
-    return { m, n: pg.samples.length, tFirst, tLast, toGlobal: pageIds.map((id) => indexOfId.get(id)) };
+    return { m, n: pg.samples.length, tFirst, tLast, pausedMs: pausedMsOf(readFix), toGlobal: pageIds.map((id) => indexOfId.get(id)) };
   });
 
   let weight = 0;
@@ -1030,9 +1059,11 @@ function combinePages(pages, words, screen, opts) {
   let drift = 0;
   let tFirst = Infinity;
   let tLast = -Infinity;
-  for (const { m, n, toGlobal, tFirst: a, tLast: b } of per) {
+  let pausedMs = 0;
+  for (const { m, n, toGlobal, tFirst: a, tLast: b, pausedMs: z } of per) {
     tFirst = Math.min(tFirst, a);
     tLast = Math.max(tLast, b);
+    pausedMs += z;
     m.lineDwellMs.forEach((d, l) => { if (toGlobal[l] !== undefined) metrics.lineDwellMs[toGlobal[l]] += d; });
     metrics.wordsRead += m.wordsRead;
     metrics.regressions += m.regressions;
@@ -1050,8 +1081,9 @@ function combinePages(pages, words, screen, opts) {
   metrics.quality = weight > 0 ? Math.min(1, Math.max(0, finite(quality / weight))) : 0;
   metrics.driftPx = weight > 0 ? finite(drift / weight) : 0;
   // Reading time is wall-clock from the first to the last counted fixation over all pages, so the
-  // page turns count as reading time (as the return sweeps do on a single page).
-  metrics.durationSec = isNum(tFirst) && isNum(tLast) && tLast > tFirst ? finite((tLast - tFirst) / 1000) : 0;
+  // page turns count as reading time (as the return sweeps do on a single page), less the breaks
+  // inside a page (the gaze away from the text for a second or more).
+  metrics.durationSec = isNum(tFirst) && isNum(tLast) && tLast > tFirst ? finite(Math.max(0, tLast - tFirst - pausedMs) / 1000) : 0;
   metrics.wpm = metrics.durationSec > 0 ? finite((metrics.wordsRead / metrics.durationSec) * 60) : 0;
   metrics.lineDwellMs = metrics.lineDwellMs.map(finite);
   metrics.longDwellLines = longDwell(metrics.lineDwellMs, layout);
@@ -1074,4 +1106,4 @@ function combinePages(pages, words, screen, opts) {
   return metrics;
 }
 
-module.exports = { computeLineMetrics, LINE_RELIABLE_MIN, MAX_PAGE };
+module.exports = { computeLineMetrics, LINE_RELIABLE_MIN, MAX_PAGE, WORK_BUDGET };

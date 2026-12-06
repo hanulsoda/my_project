@@ -133,6 +133,17 @@ test('backup download', async (t) => {
     assert.equal(audits(srv.db).length, n);
   });
 
+  // Every request makes a fresh copy, so a part of one cannot be joined to a part of another.
+  await t.test('the file is always sent whole: a Range is ignored and no date is offered to resume with', async () => {
+    const whole = await call(srv, 'GET', '/api/admin/backup.db', director);
+    await whole.arrayBuffer();
+    for (const h of ['accept-ranges', 'last-modified']) assert.equal(whole.headers.get(h), null, `${h} is not sent`);
+    const part = await call(srv, 'GET', '/api/admin/backup.db', director, undefined, { ...CONFIRMED, range: 'bytes=0-99' });
+    assert.equal(part.status, 200, 'a Range request is answered with the whole file');
+    assert.equal(part.headers.get('content-range'), null);
+    assert.ok((await part.arrayBuffer()).byteLength > 100, 'more than the 100 bytes asked for');
+  });
+
   await t.test('no temporary copy is left behind after the responses', async () => {
     for (let i = 0; i < 20 && tmpCopies() > before; i++) await new Promise((r) => setTimeout(r, 50));
     assert.equal(tmpCopies(), before);

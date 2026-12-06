@@ -44,6 +44,12 @@ test('verifyEntryToken: everything else fails closed', async (t) => {
     'expired (61 s past exp)': signToken(makePayload({ exp: NOW_S - 61 }, NOW)),
     'too far in the future (331 s)': signToken(makePayload({ exp: NOW_S + 331 }, NOW)),
     'unknown version': signToken({ ...good, v: 2 }),
+    'version 2 without the browser binding': signToken({ ...good, v: 2 }),
+    'version 1 with a browser binding': signToken({ ...good, b: 'a'.repeat(64) }),
+    'version 3 with a browser binding': signToken({ ...good, v: 3, b: 'a'.repeat(64) }),
+    'binding one hex digit short': signToken({ ...good, v: 2, b: 'a'.repeat(63) }),
+    'binding in uppercase hex': signToken({ ...good, v: 2, b: 'A'.repeat(64) }),
+    'binding not a string': signToken({ ...good, v: 2, b: 1 }),
     'version as string': signToken({ ...good, v: '1' }),
     'unknown role': signToken({ ...good, role: 'parent' }),
     'role admin (the academy says director)': signToken({ ...good, role: 'admin' }),
@@ -121,4 +127,12 @@ test('safeNext: only the allowlisted paths, otherwise the role default', async (
       assert.equal(safeNext(next, teacher), '/children.html');
     });
   }
+});
+
+test('verifyEntryToken: a version 2 token carries the sha256 of the browser-binding cookie', () => {
+  const b = 'c'.repeat(64);
+  const r = verify(signToken(makePayload({ v: 2, b }, NOW)));
+  assert.equal(r.ok, true, r.reason);
+  assert.equal(r.payload.v, 2);
+  assert.equal(r.payload.b, b);
 });

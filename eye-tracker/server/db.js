@@ -85,6 +85,12 @@ CREATE TABLE IF NOT EXISTS sso_nonces (
   nonce      TEXT PRIMARY KEY,
   expires_at INTEGER NOT NULL
 );
+-- One row once an entry token bound to its browser has been accepted; from then on /sso refuses
+-- unbound entries (routes/sso.js).
+CREATE TABLE IF NOT EXISTS sso_binding (
+  id       INTEGER PRIMARY KEY CHECK (id = 1),
+  armed_at INTEGER NOT NULL
+);
 -- A student's sign-in from the academy site. Kept apart from auth_sessions (which only ever
 -- resolve to a users row), so a student cookie can never pass as a teacher. Only sha256 of the
 -- cookie value is stored. external_student_id must still match the child on every request.
@@ -116,6 +122,10 @@ function migrate(db) {
   addColumn('read_sessions', 'aid', 'TEXT');
   // Teacher's observation of the reading ({completed, jumps, at}), or NULL (routes/sessions.js validateObservation).
   addColumn('read_sessions', 'observation_json', 'TEXT');
+  // The key the reading page gives one finished reading (routes/sessions.js): the same reading sent
+  // again ("다시 저장" after a lost answer) is not stored twice. NULL for rows without one.
+  addColumn('read_sessions', 'upload_id', 'TEXT');
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_read_sessions_upload ON read_sessions(child_id, upload_id) WHERE upload_id IS NOT NULL');
   // invites predate the id handle (the token must never be exposed): number the old rows by rowid.
   addColumn('invites', 'id', 'INTEGER');
   db.exec('UPDATE invites SET id = rowid WHERE id IS NULL');
