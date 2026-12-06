@@ -111,3 +111,21 @@ test('public report: only the first characters of the initials leave the server'
   const rep2 = await (await fetch(`${srv.url}/api/report/${share.token}`)).json();
   assert.equal(rep2.child.initials, '김민준', 'a real set of initials is shown whole');
 });
+
+// ---- 6. a second, junk `sid` cookie locked the real owner out -----------------------------------------
+test('a planted duplicate sid cookie in front of the real one does not log the user out', async (t) => {
+  const srv = await startTestServer();
+  t.after(srv.close);
+  const staff = await srv.ssoAs('director', 'admin');
+  const child = await (await call(srv, 'POST', '/api/children', staff, { code: 'D1', initials: 'DK', gradeBand: 'elementary', consentDate: '2026-03-01', externalStudentId: '0789' })).json();
+  assert.ok(child.id);
+  const student = await srv.ssoAs('student', '0789');
+  assert.equal((await call(srv, 'GET', '/api/children', staff)).status, 200);
+  assert.equal((await call(srv, 'GET', '/api/children', `sid=junk; ${staff}`)).status, 200, 'staff: junk first');
+  assert.equal((await call(srv, 'GET', '/api/children', `${staff}; sid=junk`)).status, 200, 'staff: junk last');
+  assert.equal((await call(srv, 'GET', '/api/children', `sid=junk; ${student}`)).status, 403, 'student: still recognised');
+  assert.equal((await call(srv, 'GET', '/api/children', 'sid=junk; sid=junk2')).status, 401, 'no valid cookie stays refused');
+  // Logout with a duplicate pair must end the real session too.
+  assert.equal((await call(srv, 'POST', '/api/logout', `sid=junk; ${staff}`)).status, 200);
+  assert.equal((await call(srv, 'GET', '/api/children', staff)).status, 401, 'the real session is gone');
+});

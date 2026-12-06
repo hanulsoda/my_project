@@ -37,16 +37,23 @@ const sha256Hex = (s) => crypto.createHash('sha256').update(s).digest('hex');
 const normEmail = (v) => (typeof v === 'string' ? v.trim().toLowerCase() : '');
 const isValidPassword = (v) => typeof v === 'string' && v.length >= MIN_PASSWORD_LEN && v.length <= MAX_PASSWORD_LEN;
 
-function readCookie(req, name) {
+// Every value the request carries under this name, in order. A browser can hold two cookies of
+// one name (a sibling subdomain may plant one), so callers that log someone in try each value.
+function readCookies(req, name) {
   const header = req.headers.cookie;
-  if (!header) return null;
+  if (!header) return [];
+  const out = [];
   for (const part of header.split(';')) {
     const eq = part.indexOf('=');
-    if (eq > 0 && part.slice(0, eq).trim() === name) return part.slice(eq + 1).trim() || null;
+    if (eq > 0 && part.slice(0, eq).trim() === name) {
+      const value = part.slice(eq + 1).trim();
+      if (value) out.push(value);
+    }
   }
-  return null;
+  return out;
 }
-const readSidCookie = (req) => readCookie(req, 'sid');
+const readCookie = (req, name) => readCookies(req, name)[0] ?? null;
+const readSidCookies = (req) => readCookies(req, 'sid');
 
 function setSidCookie(res, value, maxAgeSec) {
   const attrs = [`sid=${value}`, 'Path=/', 'HttpOnly', 'SameSite=Lax', `Max-Age=${maxAgeSec}`];
@@ -88,34 +95,36 @@ function createAuth({ db, now = Date.now, config = {} }) {
   };
 
   function authenticate(req) {
-    const sid = readSidCookie(req);
-    if (!sid) return null;
-    const row = q.sessionUser.get(sid);
-    if (!row) return null;
-    // A disabled account is logged out at once, even if its cookie is otherwise valid.
-    if (row.disabled_at !== null) return null;
-    if (row.expires_at <= now()) {
-      q.deleteSession.run(sid);
-      return null;
+    for (const sid of readSidCookies(req)) {
+      const row = q.sessionUser.get(sid);
+      if (!row) continue;
+      // A disabled account is logged out at once, even if its cookie is otherwise valid.
+      if (row.disabled_at !== null) continue;
+      if (row.expires_at <= now()) {
+        q.deleteSession.run(sid);
+        continue;
+      }
+      return { id: row.id, email: row.email, role: row.role, launchSid: row.launch_sid ?? null };
     }
-    return { id: row.id, email: row.email, role: row.role, launchSid: row.launch_sid ?? null };
+    return null;
   }
 
   // A student session (from the academy's student menu). Never a users row: it only names the one
   // child it may measure. Returns { childId, code, initials, gradeBand, consentDate } or null.
   function authenticateStudent(req) {
-    const sid = readSidCookie(req);
-    if (!sid) return null;
-    const key = sha256Hex(sid);
-    const row = q.studentSession.get(key);
-    if (!row) return null;
-    if (row.expires_at <= now()) {
-      q.deleteStudentSession.run(key);
-      return null;
+    for (const sid of readSidCookies(req)) {
+      const key = sha256Hex(sid);
+      const row = q.studentSession.get(key);
+      if (!row) continue;
+      if (row.expires_at <= now()) {
+        q.deleteStudentSession.run(key);
+        continue;
+      }
+      return {
+        childId: row.id, code: row.code, initials: row.initials, gradeBand: row.grade_band, consentDate: row.consent_date || null,
+      };
     }
-    return {
-      childId: row.id, code: row.code, initials: row.initials, gradeBand: row.grade_band, consentDate: row.consent_date || null,
-    };
+    return null;
   }
 
   // A signed-in student is told "not for you" (403) with no data; everyone else unknown is 401.
@@ -156,10 +165,10 @@ function createAuth({ db, now = Date.now, config = {} }) {
   // Ends whatever session the request's cookie names (staff or student). Used by logout and by
   // /sso before it opens a new session, so an old cookie can never be carried over (fixation).
   function endSession(req) {
-    const sid = readSidCookie(req);
-    if (!sid) return;
-    q.deleteSession.run(sid);
-    q.deleteStudentSession.run(sha256Hex(sid));
+    for (const sid of readSidCookies(req)) {
+      q.deleteSession.run(sid);
+      q.deleteStudentSession.run(sha256Hex(sid));
+    }
   }
 
   // launchSid: the signed token's sid (never a request value), or '' / null for none.
