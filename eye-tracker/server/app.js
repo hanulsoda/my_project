@@ -82,6 +82,18 @@ function createApp({ db, now = Date.now, config = loadConfig(process.env) }) {
     next();
   });
 
+  // The academy site is the same SITE as this one (dahim.kr), so SameSite=Lax does not stop a page
+  // there from posting with this app's cookie. Browsers say where a request comes from; a change
+  // (not a read) that came from another origin, even of the same site, is refused. Clients that
+  // send no such header (scripts, tests) are not affected: they hold no browser cookie of a victim.
+  app.use((req, res, next) => {
+    const site = req.get('sec-fetch-site');
+    if (site && site !== 'same-origin' && site !== 'none' && !['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+      return res.status(403).json({ error: 'cross-origin request refused' });
+    }
+    next();
+  });
+
   const auth = createAuth({ db, now, config: cfg });
   const { childSessions, sessions } = createSessionsRouters({ db, now });
   const reports = createReportsRouters({ db, now });

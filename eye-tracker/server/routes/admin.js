@@ -50,7 +50,7 @@ function createAdminRouter({ db, now, config = {} }) {
     revokeInvite: db.prepare('UPDATE invites SET used_at = ? WHERE id = ? AND used_at IS NULL AND expires_at > ?'),
     audit: db.prepare(
       `SELECT a.id, a.at, a.actor_user_id, u.email AS actor_email, a.action, a.target, a.detail
-       FROM audit_log a LEFT JOIN users u ON u.id = a.actor_user_id ORDER BY a.id DESC LIMIT ?`),
+       FROM audit_log a LEFT JOIN users u ON u.id = a.actor_user_id WHERE a.id < ? ORDER BY a.id DESC LIMIT ?`),
     fieldSessions: db.prepare(
       `SELECT child_id, passage_id, kind, started_at, screen_w, screen_h, aid,
               metrics_json, calibration_json, observation_json FROM read_sessions`),
@@ -117,7 +117,15 @@ function createAdminRouter({ db, now, config = {} }) {
       }
       limit = Math.min(Number(raw), AUDIT_MAX_LIMIT);
     }
-    res.json(q.audit.all(limit).map((r) => ({
+    // `before=<id>`: the rows older than that one (the first page is the newest `limit` rows, so a
+    // burst of newer rows must not hide an older change from the director).
+    let before = Number.MAX_SAFE_INTEGER;
+    if (req.query.before !== undefined) {
+      const b = req.query.before;
+      if (typeof b !== 'string' || !/^[1-9]\d{0,14}$/.test(b)) return res.status(400).json({ error: 'before must be a row id' });
+      before = Number(b);
+    }
+    res.json(q.audit.all(before, limit).map((r) => ({
       id: r.id,
       at: r.at,
       actorUserId: r.actor_user_id,

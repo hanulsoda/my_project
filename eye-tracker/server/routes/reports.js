@@ -149,7 +149,8 @@ function createReportsRouters({ db, now }) {
     // A pace band sets the speed, so that figure is not the child's: it does not leave the server.
     if (PACED_AIDS.includes(aid)) metrics.wpm = null;
     res.json({
-      child: { initials: r.initials, gradeBand: r.grade_band },
+      // Initials only: a field that holds a whole name must not reach the public page.
+      child: { initials: [...r.initials].slice(0, 4).join('').trim(), gradeBand: r.grade_band },
       session: { startedAt: r.started_at, aid, metrics },
       // The trend of the passage this report is about; a report on another kind of text shows the
       // latest reference passage's trend (the page says the reading is not part of it).
