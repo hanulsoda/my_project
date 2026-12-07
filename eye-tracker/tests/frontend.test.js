@@ -345,7 +345,7 @@ test('wiring smoke check: read.js reads aid only for staff (via parseAid) and th
 
 test('wiring smoke check: read.js sends the effective aid in the upload payload', () => {
   const body = fnBody(readJs(), 'async function onDone()');
-  assert.match(body, /payload = \{ passageId: passage\.id, screen, words, samples, aid, uploadId: crypto\.randomUUID\(\) \}/);
+  assert.match(body, /payload = \{ passageId: passage\.id, screen, words, samples, aid, uploadId: newUploadId\(\) \}/);
 });
 
 test('wiring smoke check: read.js stops the pace band on page change, finish, and every screen change or error', () => {

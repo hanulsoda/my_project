@@ -58,7 +58,7 @@ test('api.js: noRedirect leaves the page where it is on a 401, and a request can
 test('upload: the reading gets one upload key when it is finished, not one per attempt', () => {
   const read = src('js/read.js');
   const done = body(read, 'async function onDone() {');
-  assert.match(done, /payload = \{ passageId: passage\.id, screen, words, samples, aid, uploadId: crypto\.randomUUID\(\) \}/);
+  assert.match(done, /payload = \{ passageId: passage\.id, screen, words, samples, aid, uploadId: newUploadId\(\) \}/);
   assert.doesNotMatch(body(read, 'async function upload() {'), /randomUUID/);
 });
 
@@ -102,4 +102,16 @@ test('reading page: leaving during the reading ends it, and a restored page star
   assert.match(read, /showError\('측정이 멈췄어요', '읽는 중에 다른 화면으로 나갔다 와서 이 기록은 쓸 수 없어요\. 처음부터 다시 시작해 주세요\.'\)/);
   assert.match(read, /window\.addEventListener\('pageshow', \(e\) => \{ if \(e\.persisted\) location\.reload\(\); \}\);/);
   assert.match(src('js/measure.js'), /window\.addEventListener\('pageshow', \(e\) => \{ if \(e\.persisted\) location\.reload\(\); \}\);/);
+});
+
+// crypto.randomUUID is missing on iOS before 15.4: the key was made in onDone, so a finished reading
+// threw there and was lost. The key now comes from newUploadId, which falls back to getRandomValues.
+test('upload key: made without crypto.randomUUID too, and the server accepts its shape', () => {
+  const vm = require('node:vm');
+  const fnSrc = body(src('js/read.js'), 'function newUploadId() {') + '\n}'; // body() stops before the closing brace
+  const make = (cryptoObj) => vm.runInNewContext(`(${fnSrc.replace(/^function newUploadId/, 'function')})`, { crypto: cryptoObj, Uint8Array });
+  const fallback = make({ getRandomValues: (a) => a.fill(0xab) });
+  const id = fallback();
+  assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  assert.equal(make({ randomUUID: () => 'native', getRandomValues: () => assert.fail('native one is used') })(), 'native');
 });

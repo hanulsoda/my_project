@@ -186,7 +186,7 @@ test('student session: uploads for one child are capped per 24 hours', async (t)
   const refused = await up(student, own);
   assert.equal(refused.status, 429);
   assert.deepEqual(await refused.json(), { error: 'too_many_uploads' });
-  // Decided before the body is read: a body that would fail validation gets the same answer.
+  // The cap is decided before the body is validated: a body that would fail validation gets the same answer.
   assert.equal((await up(student, own, { passageId: 'nope' })).status, 429);
   assert.equal(count(own), STUDENT_DAILY_UPLOADS, 'nothing was stored');
 
@@ -200,4 +200,33 @@ test('student session: uploads for one child are capped per 24 hours', async (t)
   assert.equal((await up(student, own)).status, 429, 'still 20 readings inside the last 24 hours');
   srv.clock.advance(60_000);
   assert.equal((await up(student, own)).status, 201, 'the window slides: the oldest readings fall out');
+});
+
+// "다시 저장" after the answer of the day's last allowed reading was lost: the reading is already
+// stored, so asking again gets its id back instead of "too many uploads".
+test('student session: a retry of the reading that reached the daily cap is answered, not refused', async (t) => {
+  const { STUDENT_DAILY_UPLOADS } = require('../server/routes/sessions');
+  const srv = await startTestServer();
+  t.after(srv.close);
+  const teacher = await srv.ssoAs('director', 'admin');
+  const own = await (await call(srv, 'POST', '/api/children', teacher, { code: 'S1', initials: 'KJ', gradeBand: 'elementary', consentDate: '2026-03-01', externalStudentId: '0123' })).json();
+  const student = await srv.ssoAs('student', '0123');
+  const up = (body) => call(srv, 'POST', `/api/children/${own.id}/sessions`, student, body);
+  const count = () => srv.db.prepare('SELECT COUNT(*) AS n FROM read_sessions WHERE child_id = ?').get(own.id).n;
+
+  let last;
+  for (let k = 0; k < STUDENT_DAILY_UPLOADS; k++) {
+    srv.clock.advance(60_000);
+    const uploadId = `00000000-0000-4000-8000-${String(k).padStart(12, '0')}`;
+    last = { ...UPLOAD, uploadId };
+    assert.equal((await up(last)).status, 201);
+  }
+  const { id } = srv.db.prepare('SELECT id FROM read_sessions WHERE child_id = ? AND upload_id = ?').get(own.id, last.uploadId);
+
+  const again = await up(last);
+  assert.equal(again.status, 200);
+  assert.deepEqual(await again.json(), { id });
+  assert.equal(count(), STUDENT_DAILY_UPLOADS);
+  // A new reading is still refused.
+  assert.equal((await up({ ...UPLOAD, uploadId: '11111111-1111-4111-8111-111111111111' })).status, 429);
 });
