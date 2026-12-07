@@ -229,17 +229,13 @@ function createSessionsRouters({ db, now }) {
     next();
   }
 
-  // Also before the body is read: a refused upload costs no parsing. Asked again right before the
-  // insert, because uploads whose bodies were still on the way all passed this first check.
+  // Asked after the body is read and the stored-retry lookup: a reading that is already stored is
+  // answered, not refused. No await sits between this check and the insert, so concurrent uploads count.
   const overStudentCap = (req) => !req.user && q.recentCount.get(req.child.id, now() - DAY_MS).n >= STUDENT_DAILY_UPLOADS;
   const TOO_MANY = { error: 'too_many_uploads' };
-  function studentCap(req, res, next) {
-    if (overStudentCap(req)) return res.status(429).json(TOO_MANY);
-    next();
-  }
 
   // Own, larger parser: applies to this route only, the app-wide limit stays 1mb.
-  childSessions.post('/', loadChild, requireConsent, studentCap, express.json({ limit: UPLOAD_LIMIT }), (req, res) => {
+  childSessions.post('/', loadChild, requireConsent, express.json({ limit: UPLOAD_LIMIT }), (req, res) => {
     const v = validateUpload(req.body);
     // The same reading again ("다시 저장" after its answer was lost): the stored one is the answer.
     const stored = !v.error && v.uploadId ? q.byUpload.get(req.child.id, v.uploadId) : undefined;

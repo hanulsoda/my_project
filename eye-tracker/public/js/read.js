@@ -545,6 +545,16 @@
     showPage(pageIdx + 1);
   }
 
+  // crypto.randomUUID is missing on iOS before 15.4; a version 4 UUID from getRandomValues is the same thing.
+  function newUploadId() {
+    if (crypto.randomUUID) return crypto.randomUUID();
+    const b = crypto.getRandomValues(new Uint8Array(16));
+    b[6] = (b[6] & 15) | 64;
+    b[8] = (b[8] & 63) | 128;
+    const h = Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+    return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+  }
+
   async function onDone() {
     if (!capture || tooSoon(DONE_MIN_SHOWN_MS)) return;
     const samples = capture.stop();
@@ -555,7 +565,7 @@
     if (geometryBroken() || screen.w !== screenAtStart.w || screen.h !== screenAtStart.h) return abortChangedScreen();
     const words = fillMode ? pageWords : layoutPassage($('passage'), passage.text);
     // One key per finished reading: "다시 저장" sends the same key, so the server stores it once.
-    payload = { passageId: passage.id, screen, words, samples, aid, uploadId: crypto.randomUUID() };
+    payload = { passageId: passage.id, screen, words, samples, aid, uploadId: newUploadId() };
     if (calibration) payload.calibration = calibration;
     stopCamera(); // nothing more is recorded: the light goes off before the record is sent
     await upload();
